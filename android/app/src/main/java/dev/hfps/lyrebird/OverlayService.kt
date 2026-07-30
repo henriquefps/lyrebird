@@ -62,7 +62,13 @@ class OverlayService : Service() {
         // recording just fails gracefully (see stopRecordingAndTranscribe)
         // if you dictate before it finishes.
         Thread {
-            runCatching { engine.load() }
+            val result = runCatching { engine.load() }
+            if (result.isFailure) {
+                mainHandler.post {
+                    showToast("Model isn't ready — re-download it in the lyrebird app")
+                    stopSelf()
+                }
+            }
         }.start()
     }
 

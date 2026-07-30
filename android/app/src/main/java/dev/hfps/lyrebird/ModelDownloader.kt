@@ -23,21 +23,46 @@ object ModelDownloader {
     private const val MODEL_URL =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
 
+    /** Written into a model dir only after extraction is verified complete
+     * — its presence is what "downloaded" actually means, not just seeing
+     * a same-named file (which a truncated/interrupted extraction can also
+     * leave behind). */
+    private const val COMPLETE_MARKER = ".complete"
+    private val REQUIRED_FILES =
+        listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+
     private fun modelsRoot(context: Context): File = File(context.filesDir, "models").apply { mkdirs() }
+    private fun stagingRoot(context: Context): File = File(context.filesDir, "models-staging")
 
     /**
      * Locates the extracted model directory by searching for
      * encoder.int8.onnx under the models root, rather than assuming a
      * specific nested path — robust to however the upstream archive
-     * happens to be laid out.
+     * happens to be laid out. A hit without the completion marker means a
+     * previous download was interrupted mid-extraction; that's not a valid
+     * model (loading it crashes the ONNX Runtime natively), so it's wiped
+     * on sight rather than reported as downloaded.
      */
-    fun resolvedModelDir(context: Context): File? =
-        modelsRoot(context).walkTopDown().firstOrNull { it.name == "encoder.int8.onnx" }?.parentFile
+    fun resolvedModelDir(context: Context): File? {
+        val hit = modelsRoot(context).walkTopDown().firstOrNull { it.name == "encoder.int8.onnx" }?.parentFile
+            ?: return null
+        if (!File(hit, COMPLETE_MARKER).isFile) {
+            hit.deleteRecursively()
+            return null
+        }
+        return hit
+    }
 
     fun isDownloaded(context: Context): Boolean = resolvedModelDir(context) != null
 
     /** `onProgress` receives 0f..1f for the download; extraction of a
-     * ~640MB int8 model is fast enough not to need its own progress. */
+     * ~640MB int8 model is fast enough not to need its own progress.
+     *
+     * Extraction lands in a staging dir first and is only moved into the
+     * real models dir after every required file is confirmed present and
+     * non-empty — an interrupted run (killed process, disk full, truncated
+     * download) then just leaves stale staging content to be discarded,
+     * never a half-written model that [resolvedModelDir] would trust. */
     suspend fun download(context: Context, onProgress: (Float) -> Unit) {
         val client = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -45,32 +70,56 @@ object ModelDownloader {
             .build()
         val request = Request.Builder().url(MODEL_URL).build()
         val archiveFile = File(context.cacheDir, "parakeet-v3.tar.bz2")
+        val staging = stagingRoot(context)
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("download failed: HTTP ${response.code}")
-            val body = response.body ?: throw IOException("empty response body")
-            val total = body.contentLength()
-            var read = 0L
+        try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("download failed: HTTP ${response.code}")
+                val body = response.body ?: throw IOException("empty response body")
+                val total = body.contentLength()
+                var read = 0L
 
-            body.byteStream().use { input ->
-                FileOutputStream(archiveFile).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n == -1) break
-                        output.write(buffer, 0, n)
-                        read += n
-                        if (total > 0) onProgress(read.toFloat() / total)
+                body.byteStream().use { input ->
+                    FileOutputStream(archiveFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n == -1) break
+                            output.write(buffer, 0, n)
+                            read += n
+                            if (total > 0) onProgress(read.toFloat() / total)
+                        }
                     }
                 }
+                if (total > 0 && read != total) {
+                    throw IOException("download incomplete: got $read of $total bytes")
+                }
             }
+
+            staging.deleteRecursively()
+            staging.mkdirs()
+            extract(archiveFile, staging)
+
+            val extracted = staging.walkTopDown().firstOrNull { it.name == "encoder.int8.onnx" }?.parentFile
+                ?: throw IOException("extraction completed but encoder.int8.onnx wasn't found afterward")
+            for (name in REQUIRED_FILES) {
+                val f = File(extracted, name)
+                if (!f.isFile || f.length() == 0L) throw IOException("extracted model file missing or empty: $name")
+            }
+            File(extracted, COMPLETE_MARKER).createNewFile()
+
+            val finalDir = File(modelsRoot(context), extracted.name)
+            finalDir.deleteRecursively()
+            if (!extracted.renameTo(finalDir)) {
+                extracted.copyRecursively(finalDir, overwrite = true)
+            }
+        } finally {
+            archiveFile.delete()
+            staging.deleteRecursively()
         }
 
-        extract(archiveFile, modelsRoot(context))
-        archiveFile.delete()
-
         if (resolvedModelDir(context) == null) {
-            throw IOException("extraction completed but encoder.int8.onnx wasn't found afterward")
+            throw IOException("model install failed")
         }
     }
 
