@@ -12,11 +12,13 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -40,12 +42,22 @@ class OverlayService : Service() {
     private lateinit var engine: TranscriptionEngine
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var isRecording = false
-    private var isDragging = false
+    private enum class TouchState { IDLE, PENDING, DRAGGING, RECORDING, CANCELLED }
+
+    private var touchState = TouchState.IDLE
     private var downRawX = 0f
     private var downRawY = 0f
     private var downParamX = 0
     private var downParamY = 0
+    private val holdRunnable = Runnable {
+        if (touchState == TouchState.PENDING) {
+            touchState = TouchState.RECORDING
+            startRecording()
+        }
+    }
+    private val idleUnloadRunnable = Runnable {
+        engine.release()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -56,20 +68,7 @@ class OverlayService : Service() {
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         addBubble()
-
-        // Off the main thread — reading ~640MB of ONNX weights can take a
-        // moment. The bubble is already up and draggable while this runs;
-        // recording just fails gracefully (see stopRecordingAndTranscribe)
-        // if you dictate before it finishes.
-        Thread {
-            val result = runCatching { engine.load() }
-            if (result.isFailure) {
-                mainHandler.post {
-                    showToast("Model isn't ready — re-download it in the lyrebird app")
-                    stopSelf()
-                }
-            }
-        }.start()
+        loadEngineAsync()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -77,9 +76,35 @@ class OverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(holdRunnable)
+        mainHandler.removeCallbacks(idleUnloadRunnable)
         removeBubble()
         engine.release()
         super.onDestroy()
+    }
+
+    /** Off the main thread — reading the ONNX weights can take a moment.
+     * Used both at startup and to reload after [idleUnloadRunnable] has
+     * freed them; the bubble stays draggable/tappable throughout, and a
+     * dictation attempted mid-load just fails gracefully (see
+     * [stopRecordingAndTranscribe]'s isReady check) rather than blocking. */
+    private fun loadEngineAsync() {
+        Thread {
+            val result = runCatching { engine.load() }
+            if (result.isFailure) {
+                mainHandler.post {
+                    showToast("Model isn't ready — re-download it in the lyrebird app")
+                    stopSelf()
+                }
+            } else {
+                mainHandler.post { scheduleIdleUnload() }
+            }
+        }.start()
+    }
+
+    private fun scheduleIdleUnload() {
+        mainHandler.removeCallbacks(idleUnloadRunnable)
+        mainHandler.postDelayed(idleUnloadRunnable, IDLE_UNLOAD_MS)
     }
 
     // MARK: - Bubble
@@ -119,11 +144,17 @@ class OverlayService : Service() {
         }
     }
 
-    /** Drag-vs-hold-to-record, same disambiguation "chat head"-style
-     * floating bubbles use: recording starts immediately on touch-down;
-     * if the finger moves past a small threshold before release, that's
-     * treated as a drag instead (recording is cancelled, not transcribed)
-     * and subsequent moves reposition the bubble. */
+    /**
+     * Four gestures share one bubble, disambiguated the way chat-head-style
+     * overlays and voice-message UIs do it:
+     * - Quick tap (down, up again with no real movement) → the submenu.
+     * - Down, then move right away → drag, to reposition the bubble.
+     * - Down, held still for [HOLD_DELAY_MS] → recording starts, locked in
+     *   place (no more accidental cancels from a twitchy finger once it's
+     *   actually recording).
+     * - While recording, slide sideways past [CANCEL_SLIDE_DP] → cancels,
+     *   same as WhatsApp's voice-note slide-to-cancel.
+     */
     private fun handleTouch(event: MotionEvent): Boolean {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
@@ -131,33 +162,89 @@ class OverlayService : Service() {
                 downRawY = event.rawY
                 downParamX = params.x
                 downParamY = params.y
-                isDragging = false
-                startRecording()
+                touchState = TouchState.PENDING
+                mainHandler.postDelayed(holdRunnable, HOLD_DELAY_MS)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - downRawX
                 val dy = event.rawY - downRawY
-                if (!isDragging && (abs(dx) > dp(12) || abs(dy) > dp(12))) {
-                    isDragging = true
-                    cancelRecording()
-                }
-                if (isDragging) {
-                    params.x = downParamX + dx.roundToInt()
-                    params.y = downParamY + dy.roundToInt()
-                    runCatching { windowManager.updateViewLayout(bubble, params) }
+                when (touchState) {
+                    TouchState.PENDING -> {
+                        if (abs(dx) > dp(TAP_SLOP_DP) || abs(dy) > dp(TAP_SLOP_DP)) {
+                            mainHandler.removeCallbacks(holdRunnable)
+                            touchState = TouchState.DRAGGING
+                            dragTo(dx, dy)
+                        }
+                    }
+                    TouchState.DRAGGING -> dragTo(dx, dy)
+                    TouchState.RECORDING -> {
+                        if (abs(dx) > dp(CANCEL_SLIDE_DP)) {
+                            touchState = TouchState.CANCELLED
+                            cancelRecording()
+                            showToast("Cancelado")
+                        }
+                    }
+                    else -> {}
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (!isDragging) {
-                    stopRecordingAndTranscribe()
+                when (touchState) {
+                    TouchState.PENDING -> {
+                        mainHandler.removeCallbacks(holdRunnable)
+                        showSubmenu()
+                    }
+                    TouchState.DRAGGING -> snapToEdge()
+                    TouchState.RECORDING -> stopRecordingAndTranscribe()
+                    else -> {}
                 }
-                isDragging = false
+                touchState = TouchState.IDLE
                 return true
             }
         }
         return false
+    }
+
+    private fun dragTo(dx: Float, dy: Float) {
+        params.x = downParamX + dx.roundToInt()
+        params.y = downParamY + dy.roundToInt()
+        runCatching { windowManager.updateViewLayout(bubble, params) }
+    }
+
+    /** Snaps the bubble to whichever screen edge it's closer to on release
+     * — chat-head-style, and directly addresses it being too easy to drop
+     * the bubble in some awkward spot mid-screen. */
+    private fun snapToEdge() {
+        val metrics = resources.displayMetrics
+        val size = params.width
+        val center = params.x + size / 2
+        params.x = if (center < metrics.widthPixels / 2) dp(24) else metrics.widthPixels - size - dp(24)
+        params.y = params.y.coerceIn(0, metrics.heightPixels - size)
+        runCatching { windowManager.updateViewLayout(bubble, params) }
+    }
+
+    // MARK: - Submenu
+
+    private fun showSubmenu() {
+        val themedContext = ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Light)
+        val popup = PopupMenu(themedContext, bubble)
+        popup.menu.add(0, MENU_HISTORY, 0, "Abrir histórico")
+        popup.menu.add(0, MENU_STOP, 1, "Parar atalho")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                MENU_HISTORY -> {
+                    startActivity(Intent(this, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    true
+                }
+                MENU_STOP -> {
+                    stopSelf()
+                    true
+                }
+                else -> false
+            }
+        }
+        popup.show()
     }
 
     // MARK: - Recording
@@ -165,23 +252,22 @@ class OverlayService : Service() {
     private fun startRecording() {
         if (!audioRecorder.hasPermission) {
             showToast("Microphone permission not granted — open lyrebird to fix it")
+            touchState = TouchState.IDLE
             return
         }
-        isRecording = true
+        mainHandler.removeCallbacks(idleUnloadRunnable)
+        if (!engine.isReady) loadEngineAsync()
         setBubbleColor(COLOR_RECORDING)
         audioRecorder.start()
     }
 
     private fun cancelRecording() {
-        if (!isRecording) return
-        isRecording = false
-        audioRecorder.stop()  // discard result — this was a drag, not a dictation
+        audioRecorder.stop()  // discard result — slid to cancel, not a dictation
         setBubbleColor(COLOR_IDLE)
+        scheduleIdleUnload()
     }
 
     private fun stopRecordingAndTranscribe() {
-        if (!isRecording) return
-        isRecording = false
         setBubbleColor(COLOR_TRANSCRIBING)
         val samples = audioRecorder.stop()
 
@@ -191,6 +277,7 @@ class OverlayService : Service() {
                 val text = engine.transcribe(samples)
                 mainHandler.post {
                     setBubbleColor(COLOR_IDLE)
+                    scheduleIdleUnload()
                     if (text.isNotBlank()) {
                         HistoryStore.add(this@OverlayService, text)
                         val inserted = LyrebirdAccessibilityService.instance?.insertText(text) ?: false
@@ -202,6 +289,7 @@ class OverlayService : Service() {
             } catch (e: Exception) {
                 mainHandler.post {
                     setBubbleColor(COLOR_IDLE)
+                    scheduleIdleUnload()
                     showToast("Transcription failed: ${e.message}")
                 }
             }
@@ -251,5 +339,23 @@ class OverlayService : Service() {
         private const val COLOR_IDLE = 0xFF6B4EA0.toInt()
         private const val COLOR_RECORDING = 0xFFD9534F.toInt()
         private const val COLOR_TRANSCRIBING = 0xFFE8A33D.toInt()
+        private const val MENU_HISTORY = 1
+        private const val MENU_STOP = 2
+
+        /** How still you have to hold before it counts as "recording" and
+         * not "about to drag" — short enough to feel immediate. */
+        private const val HOLD_DELAY_MS = 150L
+
+        /** Movement past this, before [HOLD_DELAY_MS] elapses, means drag
+         * instead of hold. */
+        private const val TAP_SLOP_DP = 8
+
+        /** Horizontal slide past this, while recording, cancels it —
+         * WhatsApp's voice-note gesture. */
+        private const val CANCEL_SLIDE_DP = 100
+
+        /** Free the ONNX session after this long unused; reloaded on
+         * demand the next time recording starts. */
+        private const val IDLE_UNLOAD_MS = 10 * 60 * 1000L
     }
 }

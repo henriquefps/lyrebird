@@ -85,7 +85,14 @@ the APK size sane — see `abiFilters` in `app/build.gradle.kts`.
   steal input focus from whatever app is behind it the moment it's drawn,
   which would both look wrong and confuse the accessibility service's
   "what's focused" query.
-- **Drag vs. hold-to-record** is disambiguated by a movement threshold
-  (12dp) from touch-down, not a timer — recording starts immediately on
-  touch-down and is cancelled (not transcribed) if the finger moves past
-  the threshold before release. See `OverlayService.handleTouch`.
+- **The bubble is a four-gesture state machine** (`OverlayService.handleTouch`):
+  a quick tap opens a submenu (history, stop); down-then-move-immediately
+  drags (snaps to the nearest edge on release); down-then-hold-still for
+  150ms starts recording, locked in place so small tremor doesn't cancel
+  it; while recording, sliding sideways past 100dp cancels it, same as
+  WhatsApp's voice-note gesture.
+- **The model auto-unloads after 10 minutes idle** (`IDLE_UNLOAD_MS` in
+  `OverlayService`) to free the RAM it holds while the bubble is up but
+  not being used, and reloads on the next recording — the first dictation
+  after a long idle period may briefly fail with "model still loading" if
+  you speak before the reload finishes.
