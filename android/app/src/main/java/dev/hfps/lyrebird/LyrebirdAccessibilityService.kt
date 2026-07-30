@@ -39,7 +39,11 @@ class LyrebirdAccessibilityService : AccessibilityService() {
         val node = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         try {
             if (!node.isEditable) return false
-            val existing = node.text?.toString() ?: ""
+            // An empty field reports its hint ("Mensagem", "Pesquisar…") as
+            // .text — that's what's visually shown and what accessibility
+            // announces, but it isn't real content; isShowingHintText is
+            // how to tell the difference (added API 26, our minSdk).
+            val existing = if (node.isShowingHintText) "" else node.text?.toString() ?: ""
             val start = node.textSelectionStart.takeIf { it in 0..existing.length } ?: existing.length
             val end = node.textSelectionEnd.takeIf { it in start..existing.length } ?: start
             val newText = existing.substring(0, start) + text + existing.substring(end)
