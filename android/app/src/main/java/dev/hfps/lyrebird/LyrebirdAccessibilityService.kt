@@ -39,11 +39,20 @@ class LyrebirdAccessibilityService : AccessibilityService() {
         val node = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         try {
             if (!node.isEditable) return false
+            // Nodes from findFocus() can be stale (e.g. right after the
+            // field was tapped or cleared); refresh before reading state.
+            node.refresh()
             // An empty field reports its hint ("Mensagem", "Pesquisar…") as
             // .text — that's what's visually shown and what accessibility
-            // announces, but it isn't real content; isShowingHintText is
-            // how to tell the difference (added API 26, our minSdk).
-            val existing = if (node.isShowingHintText) "" else node.text?.toString() ?: ""
+            // announces, but it isn't real content. isShowingHintText is
+            // supposed to say so (API 26+), but some apps' custom text
+            // fields (WhatsApp's composer, seen in practice) don't set that
+            // flag even while still showing the hint as .text — so also
+            // fall back to comparing .text against .hintText directly,
+            // which doesn't depend on the app setting that flag correctly.
+            val hint = node.hintText?.toString()
+            val isHint = node.isShowingHintText || (hint != null && node.text?.toString() == hint)
+            val existing = if (isHint) "" else node.text?.toString() ?: ""
             val start = node.textSelectionStart.takeIf { it in 0..existing.length } ?: existing.length
             val end = node.textSelectionEnd.takeIf { it in start..existing.length } ?: start
             val newText = existing.substring(0, start) + text + existing.substring(end)
