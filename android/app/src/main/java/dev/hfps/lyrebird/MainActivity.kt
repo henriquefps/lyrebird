@@ -134,6 +134,7 @@ private fun HomeScreen(
     val accessibilityEnabled = rememberOnResumeState { isAccessibilityServiceEnabled(context) }
     var modelDownloaded by remember { mutableStateOf(ModelDownloader.isDownloaded(context)) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var extracting by remember { mutableStateOf(false) }
     var downloadError by remember { mutableStateOf<String?>(null) }
     var history by remember { mutableStateOf(HistoryStore.getAll(context)) }
 
@@ -155,6 +156,10 @@ private fun HomeScreen(
         Text("Model: Parakeet TDT v3 (English + 24 other European languages, ~640MB)")
         when {
             modelDownloaded -> Text("✓ downloaded", color = Color(0xFF2E7D32))
+            extracting -> {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text("Extracting model… this can take a minute or two, please wait")
+            }
             downloadProgress != null -> {
                 LinearProgressIndicator(progress = { downloadProgress ?: 0f }, modifier = Modifier.fillMaxWidth())
                 Text("${((downloadProgress ?: 0f) * 100).toInt()}%")
@@ -166,13 +171,18 @@ private fun HomeScreen(
                     scope.launch {
                         try {
                             withContext(Dispatchers.IO) {
-                                ModelDownloader.download(context) { p -> downloadProgress = p }
+                                ModelDownloader.download(
+                                    context,
+                                    onProgress = { p -> downloadProgress = p },
+                                    onExtracting = { extracting = true },
+                                )
                             }
                             modelDownloaded = true
                         } catch (e: Exception) {
                             downloadError = e.message
                         } finally {
                             downloadProgress = null
+                            extracting = false
                         }
                     }
                 }) {

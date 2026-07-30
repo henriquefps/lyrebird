@@ -63,7 +63,7 @@ object ModelDownloader {
      * non-empty — an interrupted run (killed process, disk full, truncated
      * download) then just leaves stale staging content to be discarded,
      * never a half-written model that [resolvedModelDir] would trust. */
-    suspend fun download(context: Context, onProgress: (Float) -> Unit) {
+    suspend fun download(context: Context, onProgress: (Float) -> Unit, onExtracting: () -> Unit = {}) {
         val client = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.MINUTES)
@@ -96,6 +96,7 @@ object ModelDownloader {
                 }
             }
 
+            onExtracting()
             staging.deleteRecursively()
             staging.mkdirs()
             extract(archiveFile, staging)
