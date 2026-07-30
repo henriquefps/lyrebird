@@ -1,0 +1,230 @@
+package dev.hfps.lyrebird
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainActivity : ComponentActivity() {
+
+    private val micPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE)
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!granted) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        setContent {
+            MaterialTheme {
+                HomeScreen(
+                    onRequestMicPermission = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                    onRequestOverlayPermission = {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    },
+                    onRequestAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    onStartOverlay = {
+                        ContextCompat.startForegroundService(this, Intent(this, OverlayService::class.java))
+                    },
+                    onStopOverlay = { stopService(Intent(this, OverlayService::class.java)) },
+                )
+            }
+        }
+    }
+}
+
+private fun hasMicPermission(context: Context) =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+private fun hasOverlayPermission(context: Context) = Settings.canDrawOverlays(context)
+
+private fun isAccessibilityServiceEnabled(context: Context): Boolean {
+    val expected = ComponentName(context, LyrebirdAccessibilityService::class.java).flattenToString()
+    val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        ?: return false
+    return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+}
+
+/** Re-checks a permission/state whenever the activity resumes — the only
+ * reliable moment to catch a change made in System Settings, since Compose
+ * has no push signal for that. */
+@Composable
+private fun rememberOnResumeState(compute: () -> Boolean): Boolean {
+    var value by remember { mutableStateOf(compute()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) value = compute()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return value
+}
+
+@Composable
+private fun HomeScreen(
+    onRequestMicPermission: () -> Unit,
+    onRequestOverlayPermission: () -> Unit,
+    onRequestAccessibility: () -> Unit,
+    onStartOverlay: () -> Unit,
+    onStopOverlay: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val micGranted = rememberOnResumeState { hasMicPermission(context) }
+    val overlayGranted = rememberOnResumeState { hasOverlayPermission(context) }
+    val accessibilityEnabled = rememberOnResumeState { isAccessibilityServiceEnabled(context) }
+    var modelDownloaded by remember { mutableStateOf(ModelDownloader.isDownloaded(context)) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var downloadError by remember { mutableStateOf<String?>(null) }
+    var history by remember { mutableStateOf(HistoryStore.getAll(context)) }
+
+    val allReady = micGranted && overlayGranted && accessibilityEnabled && modelDownloaded
+
+    Column(
+        modifier = Modifier.fillMaxSize().systemBarsPadding().padding(24.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("lyrebird", style = MaterialTheme.typography.headlineMedium)
+        Text("Hold the floating mic anywhere to dictate; release to insert the text where your cursor is.")
+
+        PermissionRow("Microphone", micGranted, onRequestMicPermission)
+        PermissionRow("Draw over other apps", overlayGranted, onRequestOverlayPermission)
+        PermissionRow("Accessibility (to insert text)", accessibilityEnabled, onRequestAccessibility)
+
+        HorizontalDivider()
+
+        Text("Model: Parakeet TDT v3 (English + 24 other European languages, ~640MB)")
+        when {
+            modelDownloaded -> Text("✓ downloaded", color = Color(0xFF2E7D32))
+            downloadProgress != null -> {
+                LinearProgressIndicator(progress = { downloadProgress ?: 0f }, modifier = Modifier.fillMaxWidth())
+                Text("${((downloadProgress ?: 0f) * 100).toInt()}%")
+            }
+            else -> {
+                Button(onClick = {
+                    downloadError = null
+                    downloadProgress = 0f
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                ModelDownloader.download(context) { p -> downloadProgress = p }
+                            }
+                            modelDownloaded = true
+                        } catch (e: Exception) {
+                            downloadError = e.message
+                        } finally {
+                            downloadProgress = null
+                        }
+                    }
+                }) {
+                    Text("Download model")
+                }
+            }
+        }
+        downloadError?.let { Text("Download failed: $it", color = Color(0xFFC62828)) }
+
+        HorizontalDivider()
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = onStartOverlay, enabled = allReady) { Text("Start floating mic") }
+            OutlinedButton(onClick = onStopOverlay) { Text("Stop") }
+        }
+        if (!allReady) {
+            Text("Grant everything above and download the model first.", style = MaterialTheme.typography.bodySmall)
+        }
+
+        HorizontalDivider()
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("History", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                HistoryStore.clear(context)
+                history = emptyList()
+            }) { Text("Clear") }
+        }
+        if (history.isEmpty()) {
+            Text("Nothing dictated yet.", style = MaterialTheme.typography.bodySmall)
+        }
+        history.forEach { entry ->
+            OutlinedButton(
+                onClick = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard.setPrimaryClip(ClipData.newPlainText("lyrebird", entry.text))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(entry.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(label: String, granted: Boolean, onRequest: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (granted) "✓" else "✗", color = if (granted) Color(0xFF2E7D32) else Color(0xFFC62828))
+        Text(label, modifier = Modifier.weight(1f))
+        if (!granted) {
+            TextButton(onClick = onRequest) { Text("Grant") }
+        }
+    }
+}
