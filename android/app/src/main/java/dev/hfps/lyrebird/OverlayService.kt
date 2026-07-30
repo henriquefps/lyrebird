@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -18,8 +19,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.PopupMenu
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
@@ -57,6 +58,7 @@ class OverlayService : Service() {
     }
     private val idleUnloadRunnable = Runnable {
         engine.release()
+        setBubbleColor(COLOR_UNLOADED)
     }
 
     override fun onCreate() {
@@ -97,10 +99,18 @@ class OverlayService : Service() {
                     stopSelf()
                 }
             } else {
-                mainHandler.post { scheduleIdleUnload() }
+                mainHandler.post {
+                    setBubbleColor(COLOR_IDLE)
+                    scheduleIdleUnload()
+                }
             }
         }.start()
     }
+
+    /** The bubble's resting color reflects whether the model is actually
+     * in memory right now — grayed out (see [COLOR_UNLOADED]) after an
+     * idle unload, back to normal once a recording reloads it. */
+    private fun idleColor() = if (engine.isReady) COLOR_IDLE else COLOR_UNLOADED
 
     private fun scheduleIdleUnload() {
         mainHandler.removeCallbacks(idleUnloadRunnable)
@@ -112,14 +122,14 @@ class OverlayService : Service() {
     private fun addBubble() {
         val size = dp(56)
         bubble = FrameLayout(this).apply {
-            background = pillDrawable(COLOR_IDLE)
+            background = pillDrawable(COLOR_UNLOADED)
             addView(
-                TextView(this@OverlayService).apply {
-                    text = "🎙"
-                    textSize = 22f
-                    gravity = Gravity.CENTER
+                ImageView(this@OverlayService).apply {
+                    setImageResource(android.R.drawable.ic_btn_speak_now)
+                    setColorFilter(Color.WHITE)
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
                 },
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER),
             )
         }
 
@@ -263,7 +273,7 @@ class OverlayService : Service() {
 
     private fun cancelRecording() {
         audioRecorder.stop()  // discard result — slid to cancel, not a dictation
-        setBubbleColor(COLOR_IDLE)
+        setBubbleColor(idleColor())
         scheduleIdleUnload()
     }
 
@@ -276,7 +286,7 @@ class OverlayService : Service() {
                 check(engine.isReady) { "model still loading — try again in a moment" }
                 val text = engine.transcribe(samples)
                 mainHandler.post {
-                    setBubbleColor(COLOR_IDLE)
+                    setBubbleColor(idleColor())
                     scheduleIdleUnload()
                     if (text.isNotBlank()) {
                         HistoryStore.add(this@OverlayService, text)
@@ -288,7 +298,7 @@ class OverlayService : Service() {
                 }
             } catch (e: Exception) {
                 mainHandler.post {
-                    setBubbleColor(COLOR_IDLE)
+                    setBubbleColor(idleColor())
                     scheduleIdleUnload()
                     showToast("Transcription failed: ${e.message}")
                 }
@@ -337,6 +347,7 @@ class OverlayService : Service() {
         private const val CHANNEL_ID = "lyrebird-overlay"
         private const val NOTIFICATION_ID = 1
         private const val COLOR_IDLE = 0xFF6B4EA0.toInt()
+        private const val COLOR_UNLOADED = 0xFFA8A8A8.toInt()
         private const val COLOR_RECORDING = 0xFFD9534F.toInt()
         private const val COLOR_TRANSCRIBING = 0xFFE8A33D.toInt()
         private const val MENU_HISTORY = 1
