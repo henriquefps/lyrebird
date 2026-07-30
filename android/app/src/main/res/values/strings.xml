@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">lyrebird</string>
+    <string name="accessibility_service_description">Lets lyrebird type the transcribed text into whatever field is focused when you release the floating mic button. It only inserts text you dictated — it doesn\'t read your screen otherwise or track anything.</string>
+</resources>
