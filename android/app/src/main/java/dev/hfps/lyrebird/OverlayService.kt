@@ -43,6 +43,21 @@ class OverlayService : Service() {
     private lateinit var engine: TranscriptionEngine
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private fun createEngine(): TranscriptionEngine =
+        if (EngineSettings.mode(this) == EngineMode.CLOUD) GeminiCloudEngine(this) else LocalTranscriptionEngine(this)
+
+    /** Mirrors [TranscriptionEngine.isReady]'s "reload whenever the current
+     * selection no longer matches" contract, but for the engine choice
+     * itself — switching Local/Cloud in the app is picked up the next time
+     * a recording starts, without restarting the service. */
+    private fun ensureEngineMatchesSettings() {
+        val desiredCloud = EngineSettings.mode(this) == EngineMode.CLOUD
+        if ((engine is GeminiCloudEngine) != desiredCloud) {
+            engine.release()
+            engine = createEngine()
+        }
+    }
+
     private enum class TouchState { IDLE, PENDING, DRAGGING, RECORDING, CANCELLED }
 
     private var touchState = TouchState.IDLE
@@ -68,7 +83,7 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         audioRecorder = AudioRecorder(this)
-        engine = TranscriptionEngine(this)
+        engine = createEngine()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
 
         createNotificationChannel()
@@ -99,7 +114,7 @@ class OverlayService : Service() {
             val result = runCatching { engine.load() }
             if (result.isFailure) {
                 mainHandler.post {
-                    showToast("Model isn't ready — re-download it in the lyrebird app")
+                    showToast(result.exceptionOrNull()?.message ?: "Engine isn't ready — check settings in the lyrebird app")
                     stopSelf()
                 }
             } else {
@@ -283,6 +298,7 @@ class OverlayService : Service() {
             return
         }
         mainHandler.removeCallbacks(idleUnloadRunnable)
+        ensureEngineMatchesSettings()
         if (!engine.isReady) loadEngineAsync()
         setBubbleColor(COLOR_RECORDING)
         audioRecorder.start()
