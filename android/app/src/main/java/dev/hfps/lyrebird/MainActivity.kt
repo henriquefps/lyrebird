@@ -34,10 +34,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,9 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -127,18 +126,24 @@ private fun HomeScreen(
     onStopOverlay: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     val micGranted = rememberOnResumeState { hasMicPermission(context) }
     val overlayGranted = rememberOnResumeState { hasOverlayPermission(context) }
     val accessibilityEnabled = rememberOnResumeState { isAccessibilityServiceEnabled(context) }
-    var modelDownloaded by remember { mutableStateOf(ModelDownloader.isDownloaded(context)) }
-    var downloadProgress by remember { mutableStateOf<Float?>(null) }
-    var extracting by remember { mutableStateOf(false) }
-    var downloadError by remember { mutableStateOf<String?>(null) }
+    var selectedModelId by remember { mutableStateOf(SelectedModel.get(context).id) }
+    val modelStates = remember {
+        mutableStateMapOf<String, ModelUiState>().apply {
+            ModelCatalog.ALL.forEach { put(it.id, ModelUiState(downloaded = ModelDownloader.isDownloaded(context, it))) }
+        }
+    }
+    val serviceStates by ModelDownloadService.progress.collectAsState()
+    LaunchedEffect(serviceStates) {
+        serviceStates.forEach { (id, state) -> modelStates[id] = state }
+    }
     var history by remember { mutableStateOf(HistoryStore.getAll(context)) }
 
-    val allReady = micGranted && overlayGranted && accessibilityEnabled && modelDownloaded
+    val selectedModelDownloaded = modelStates[selectedModelId]?.downloaded == true
+    val allReady = micGranted && overlayGranted && accessibilityEnabled && selectedModelDownloaded
 
     Column(
         modifier = Modifier.fillMaxSize().systemBarsPadding().padding(24.dp).verticalScroll(rememberScrollState()),
@@ -153,44 +158,20 @@ private fun HomeScreen(
 
         HorizontalDivider()
 
-        Text("Model: Parakeet TDT v3 (English + 24 other European languages, ~640MB)")
-        when {
-            modelDownloaded -> Text("✓ downloaded", color = Color(0xFF2E7D32))
-            extracting -> {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text("Extracting model… this can take a minute or two, please wait")
-            }
-            downloadProgress != null -> {
-                LinearProgressIndicator(progress = { downloadProgress ?: 0f }, modifier = Modifier.fillMaxWidth())
-                Text("${((downloadProgress ?: 0f) * 100).toInt()}%")
-            }
-            else -> {
-                Button(onClick = {
-                    downloadError = null
-                    downloadProgress = 0f
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO) {
-                                ModelDownloader.download(
-                                    context,
-                                    onProgress = { p -> downloadProgress = p },
-                                    onExtracting = { extracting = true },
-                                )
-                            }
-                            modelDownloaded = true
-                        } catch (e: Exception) {
-                            downloadError = e.message
-                        } finally {
-                            downloadProgress = null
-                            extracting = false
-                        }
-                    }
-                }) {
-                    Text("Download model")
-                }
-            }
+        Text("Models", style = MaterialTheme.typography.titleMedium)
+        ModelCatalog.ALL.forEach { model ->
+            val state = modelStates[model.id] ?: ModelUiState(downloaded = false)
+            ModelRow(
+                model = model,
+                state = state,
+                selected = model.id == selectedModelId,
+                onSelect = {
+                    SelectedModel.set(context, model)
+                    selectedModelId = model.id
+                },
+                onDownload = { ModelDownloadService.start(context, model) },
+            )
         }
-        downloadError?.let { Text("Download failed: $it", color = Color(0xFFC62828)) }
 
         HorizontalDivider()
 
@@ -236,5 +217,33 @@ private fun PermissionRow(label: String, granted: Boolean, onRequest: () -> Unit
         if (!granted) {
             TextButton(onClick = onRequest) { Text("Grant") }
         }
+    }
+}
+
+@Composable
+private fun ModelRow(model: ModelInfo, state: ModelUiState, selected: Boolean, onSelect: () -> Unit, onDownload: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (selected) "●" else "○", color = if (selected) Color(0xFF2E7D32) else Color.Gray)
+            Text("${model.displayName} (~${model.approxSizeMb}MB)", modifier = Modifier.weight(1f))
+        }
+        when {
+            state.downloaded -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("✓ downloaded", color = Color(0xFF2E7D32))
+                    if (!selected) TextButton(onClick = onSelect) { Text("Use this model") }
+                }
+            }
+            state.extracting -> {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text("Extracting model… this can take a minute or two, please wait")
+            }
+            state.downloadProgress != null -> {
+                LinearProgressIndicator(progress = { state.downloadProgress }, modifier = Modifier.fillMaxWidth())
+                Text("${(state.downloadProgress * 100).toInt()}%")
+            }
+            else -> Button(onClick = onDownload) { Text("Download") }
+        }
+        state.error?.let { Text("Download failed: $it", color = Color(0xFFC62828)) }
     }
 }
