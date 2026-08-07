@@ -44,15 +44,28 @@ class LyrebirdAccessibilityService : AccessibilityService() {
             node.refresh()
             // An empty field reports its hint ("Mensagem", "Pesquisar…") as
             // .text — that's what's visually shown and what accessibility
-            // announces, but it isn't real content. isShowingHintText is
-            // supposed to say so (API 26+), but some apps' custom text
-            // fields (WhatsApp's composer, seen in practice) don't set that
-            // flag even while still showing the hint as .text — so also
-            // fall back to comparing .text against .hintText directly,
-            // which doesn't depend on the app setting that flag correctly.
+            // announces, but it isn't real content. isShowingHintText and
+            // hintText are supposed to say so (API 26+), but some apps'
+            // custom text fields (WhatsApp's composer, seen in practice)
+            // draw their own placeholder as literal text without using
+            // Android's hint mechanism at all — both signals miss it.
+            //
+            // The one thing those fields also fail to do is report a real
+            // cursor position, since nothing has actually been typed into
+            // them yet: non-empty text with no valid selection is exactly
+            // the "this is decoration, not content" case, and unlike
+            // hint-flag checks, that doesn't depend on the app telling us
+            // the truth — only on it being unable to fake a cursor it
+            // doesn't have.
+            val rawText = node.text?.toString()
             val hint = node.hintText?.toString()
-            val isHint = node.isShowingHintText || (hint != null && node.text?.toString() == hint)
-            val existing = if (isHint) "" else node.text?.toString() ?: ""
+            val flaggedAsHint = node.isShowingHintText || (hint != null && rawText == hint)
+            val hasValidSelection = node.textSelectionStart in 0..(rawText?.length ?: 0)
+            val existing = when {
+                flaggedAsHint -> ""
+                rawText != null && !hasValidSelection -> ""
+                else -> rawText ?: ""
+            }
             val start = node.textSelectionStart.takeIf { it in 0..existing.length } ?: existing.length
             val end = node.textSelectionEnd.takeIf { it in start..existing.length } ?: start
             val newText = existing.substring(0, start) + text + existing.substring(end)

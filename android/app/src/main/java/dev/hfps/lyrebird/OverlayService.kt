@@ -56,10 +56,14 @@ class OverlayService : Service() {
             startRecording()
         }
     }
-    private val idleUnloadRunnable = Runnable {
+    /** Shared by the idle timer and the manual "Pausar" submenu action —
+     * both just mean "free the model now"; only what triggers it differs. */
+    private fun unloadEngine() {
+        mainHandler.removeCallbacks(idleUnloadRunnable)
         engine.release()
         setBubbleColor(COLOR_UNLOADED)
     }
+    private val idleUnloadRunnable = Runnable { unloadEngine() }
 
     override fun onCreate() {
         super.onCreate()
@@ -240,11 +244,17 @@ class OverlayService : Service() {
         val themedContext = ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Light)
         val popup = PopupMenu(themedContext, bubble)
         popup.menu.add(0, MENU_HISTORY, 0, "Abrir histórico")
-        popup.menu.add(0, MENU_STOP, 1, "Parar atalho")
+        popup.menu.add(0, MENU_MODELS, 1, "Escolher modelo")
+        popup.menu.add(0, MENU_PAUSE, 2, "Pausar")
+        popup.menu.add(0, MENU_STOP, 3, "Parar atalho")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                MENU_HISTORY -> {
+                MENU_HISTORY, MENU_MODELS -> {
                     startActivity(Intent(this, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    true
+                }
+                MENU_PAUSE -> {
+                    pauseEngine()
                     true
                 }
                 MENU_STOP -> {
@@ -255,6 +265,13 @@ class OverlayService : Service() {
             }
         }
         popup.show()
+    }
+
+    /** On-demand version of [idleUnloadRunnable] — same effect, triggered
+     * from the submenu instead of the 10-minute timer. */
+    private fun pauseEngine() {
+        unloadEngine()
+        showToast("Pausado — modelo liberado da memória")
     }
 
     // MARK: - Recording
@@ -352,6 +369,8 @@ class OverlayService : Service() {
         private const val COLOR_TRANSCRIBING = 0xFFE8A33D.toInt()
         private const val MENU_HISTORY = 1
         private const val MENU_STOP = 2
+        private const val MENU_MODELS = 3
+        private const val MENU_PAUSE = 4
 
         /** How still you have to hold before it counts as "recording" and
          * not "about to drag" — short enough to feel immediate. */

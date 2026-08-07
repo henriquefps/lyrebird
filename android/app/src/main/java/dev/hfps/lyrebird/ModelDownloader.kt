@@ -11,40 +11,40 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Downloads and extracts the Parakeet TDT v3 (int8) model, converted to
+ * Downloads and extracts an ASR model (see [ModelCatalog]), converted to
  * ONNX by the sherpa-onnx project, into the app's files dir on first use —
  * same "download once, reuse forever" shape as quill/magpie's model
  * handling, just a different runtime (sherpa-onnx / ONNX Runtime instead
- * of FluidAudio / Core ML, since Core ML doesn't exist on Android). ~640MB,
- * so this only ever happens once and only via an explicit user action,
- * never silently.
+ * of FluidAudio / Core ML, since Core ML doesn't exist on Android).
+ * Hundreds of MB each, so this only ever happens once per model and only
+ * via an explicit user action, never silently. Every model lives under its
+ * own `models/<model.id>/` subtree so two models' downloads/extractions
+ * can never collide, even transiently.
  */
 object ModelDownloader {
-    private const val MODEL_URL =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
-
     /** Written into a model dir only after extraction is verified complete
      * — its presence is what "downloaded" actually means, not just seeing
      * a same-named file (which a truncated/interrupted extraction can also
      * leave behind). */
     private const val COMPLETE_MARKER = ".complete"
-    private val REQUIRED_FILES =
-        listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
 
     private fun modelsRoot(context: Context): File = File(context.filesDir, "models").apply { mkdirs() }
-    private fun stagingRoot(context: Context): File = File(context.filesDir, "models-staging")
+    private fun modelRoot(context: Context, model: ModelInfo): File =
+        File(modelsRoot(context), model.id).apply { mkdirs() }
+    private fun stagingRoot(context: Context, model: ModelInfo): File =
+        File(context.filesDir, "models-staging-${model.id}")
 
     /**
      * Locates the extracted model directory by searching for
-     * encoder.int8.onnx under the models root, rather than assuming a
-     * specific nested path — robust to however the upstream archive
-     * happens to be laid out. A hit without the completion marker means a
-     * previous download was interrupted mid-extraction; that's not a valid
-     * model (loading it crashes the ONNX Runtime natively), so it's wiped
-     * on sight rather than reported as downloaded.
+     * [ModelInfo.encoderFile] under that model's root, rather than
+     * assuming a specific nested path — robust to however the upstream
+     * archive happens to be laid out. A hit without the completion marker
+     * means a previous download was interrupted mid-extraction; that's not
+     * a valid model (loading it crashes the ONNX Runtime natively), so
+     * it's wiped on sight rather than reported as downloaded.
      */
-    fun resolvedModelDir(context: Context): File? {
-        val hit = modelsRoot(context).walkTopDown().firstOrNull { it.name == "encoder.int8.onnx" }?.parentFile
+    fun resolvedModelDir(context: Context, model: ModelInfo): File? {
+        val hit = modelRoot(context, model).walkTopDown().firstOrNull { it.name == model.encoderFile }?.parentFile
             ?: return null
         if (!File(hit, COMPLETE_MARKER).isFile) {
             hit.deleteRecursively()
@@ -53,24 +53,24 @@ object ModelDownloader {
         return hit
     }
 
-    fun isDownloaded(context: Context): Boolean = resolvedModelDir(context) != null
+    fun isDownloaded(context: Context, model: ModelInfo): Boolean = resolvedModelDir(context, model) != null
 
-    /** `onProgress` receives 0f..1f for the download; extraction of a
-     * ~640MB int8 model is fast enough not to need its own progress.
+    /** `onProgress` receives 0f..1f for the download; extraction of an
+     * int8 model is fast enough not to need its own progress.
      *
      * Extraction lands in a staging dir first and is only moved into the
-     * real models dir after every required file is confirmed present and
+     * real model dir after every required file is confirmed present and
      * non-empty — an interrupted run (killed process, disk full, truncated
      * download) then just leaves stale staging content to be discarded,
      * never a half-written model that [resolvedModelDir] would trust. */
-    suspend fun download(context: Context, onProgress: (Float) -> Unit, onExtracting: () -> Unit = {}) {
+    suspend fun download(context: Context, model: ModelInfo, onProgress: (Float) -> Unit, onExtracting: () -> Unit = {}) {
         val client = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.MINUTES)
             .build()
-        val request = Request.Builder().url(MODEL_URL).build()
-        val archiveFile = File(context.cacheDir, "parakeet-v3.tar.bz2")
-        val staging = stagingRoot(context)
+        val request = Request.Builder().url(model.url).build()
+        val archiveFile = File(context.cacheDir, "${model.id}.tar.bz2")
+        val staging = stagingRoot(context, model)
 
         try {
             client.newCall(request).execute().use { response ->
@@ -101,15 +101,15 @@ object ModelDownloader {
             staging.mkdirs()
             extract(archiveFile, staging)
 
-            val extracted = staging.walkTopDown().firstOrNull { it.name == "encoder.int8.onnx" }?.parentFile
-                ?: throw IOException("extraction completed but encoder.int8.onnx wasn't found afterward")
-            for (name in REQUIRED_FILES) {
+            val extracted = staging.walkTopDown().firstOrNull { it.name == model.encoderFile }?.parentFile
+                ?: throw IOException("extraction completed but ${model.encoderFile} wasn't found afterward")
+            for (name in model.requiredFiles) {
                 val f = File(extracted, name)
                 if (!f.isFile || f.length() == 0L) throw IOException("extracted model file missing or empty: $name")
             }
             File(extracted, COMPLETE_MARKER).createNewFile()
 
-            val finalDir = File(modelsRoot(context), extracted.name)
+            val finalDir = File(modelRoot(context, model), extracted.name)
             finalDir.deleteRecursively()
             if (!extracted.renameTo(finalDir)) {
                 extracted.copyRecursively(finalDir, overwrite = true)
@@ -119,7 +119,7 @@ object ModelDownloader {
             staging.deleteRecursively()
         }
 
-        if (resolvedModelDir(context) == null) {
+        if (resolvedModelDir(context, model) == null) {
             throw IOException("model install failed")
         }
     }
