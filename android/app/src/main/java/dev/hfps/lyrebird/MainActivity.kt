@@ -26,10 +26,15 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -141,9 +147,14 @@ private fun HomeScreen(
         serviceStates.forEach { (id, state) -> modelStates[id] = state }
     }
     var history by remember { mutableStateOf(HistoryStore.getAll(context)) }
+    var engineMode by remember { mutableStateOf(EngineSettings.mode(context)) }
+    var savedApiKey by remember { mutableStateOf(EngineSettings.apiKey(context)) }
+    var savedModel by remember { mutableStateOf(EngineSettings.model(context)) }
 
     val selectedModelDownloaded = modelStates[selectedModelId]?.downloaded == true
-    val allReady = micGranted && overlayGranted && accessibilityEnabled && selectedModelDownloaded
+    val localReady = engineMode == EngineMode.LOCAL && selectedModelDownloaded
+    val cloudReady = engineMode == EngineMode.CLOUD && savedApiKey.isNotBlank()
+    val allReady = micGranted && overlayGranted && accessibilityEnabled && (localReady || cloudReady)
 
     Column(
         modifier = Modifier.fillMaxSize().systemBarsPadding().padding(24.dp).verticalScroll(rememberScrollState()),
@@ -158,29 +169,60 @@ private fun HomeScreen(
 
         HorizontalDivider()
 
-        Text("Models", style = MaterialTheme.typography.titleMedium)
-        ModelCatalog.ALL.forEach { model ->
-            val state = modelStates[model.id] ?: ModelUiState(downloaded = false)
-            ModelRow(
-                model = model,
-                state = state,
-                selected = model.id == selectedModelId,
-                onSelect = {
-                    SelectedModel.set(context, model)
-                    selectedModelId = model.id
-                },
-                onDownload = { ModelDownloadService.start(context, model) },
-            )
+        Text("Engine", style = MaterialTheme.typography.titleMedium)
+        EngineModeRow(
+            label = "Local (on-device, no internet)",
+            selected = engineMode == EngineMode.LOCAL,
+            onSelect = { engineMode = EngineMode.LOCAL; EngineSettings.setMode(context, EngineMode.LOCAL) },
+        )
+        EngineModeRow(
+            label = "Cloud (Gemini API — needs internet + your own API key)",
+            selected = engineMode == EngineMode.CLOUD,
+            onSelect = { engineMode = EngineMode.CLOUD; EngineSettings.setMode(context, EngineMode.CLOUD) },
+        )
+        if (engineMode == EngineMode.CLOUD) {
+            ApiKeyField(savedApiKey = savedApiKey, onSave = { key ->
+                EngineSettings.setApiKey(context, key)
+                savedApiKey = key
+            })
+            ModelField(savedModel = savedModel, onSave = { model ->
+                EngineSettings.setModel(context, model)
+                savedModel = model
+            })
         }
 
         HorizontalDivider()
+
+        if (engineMode == EngineMode.LOCAL) {
+            Text("Models", style = MaterialTheme.typography.titleMedium)
+            ModelCatalog.ALL.forEach { model ->
+                val state = modelStates[model.id] ?: ModelUiState(downloaded = false)
+                ModelRow(
+                    model = model,
+                    state = state,
+                    selected = model.id == selectedModelId,
+                    onSelect = {
+                        SelectedModel.set(context, model)
+                        selectedModelId = model.id
+                    },
+                    onDownload = { ModelDownloadService.start(context, model) },
+                )
+            }
+
+            HorizontalDivider()
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onStartOverlay, enabled = allReady) { Text("Start floating mic") }
             OutlinedButton(onClick = onStopOverlay) { Text("Stop") }
         }
         if (!allReady) {
-            Text("Grant everything above and download the model first.", style = MaterialTheme.typography.bodySmall)
+            val hint = if (engineMode == EngineMode.CLOUD) {
+                "Grant everything above and set a Gemini API key first."
+            } else {
+                "Grant everything above and download the model first."
+            }
+            Text(hint, style = MaterialTheme.typography.bodySmall)
         }
 
         HorizontalDivider()
@@ -216,6 +258,76 @@ private fun PermissionRow(label: String, granted: Boolean, onRequest: () -> Unit
         Text(label, modifier = Modifier.weight(1f))
         if (!granted) {
             TextButton(onClick = onRequest) { Text("Grant") }
+        }
+    }
+}
+
+@Composable
+private fun EngineModeRow(label: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (selected) "●" else "○", color = if (selected) Color(0xFF2E7D32) else Color.Gray)
+        Text(label, modifier = Modifier.weight(1f))
+        if (!selected) TextButton(onClick = onSelect) { Text("Use") }
+    }
+}
+
+/** Local edit buffer separate from [savedApiKey] so typing doesn't write to
+ * SharedPreferences on every keystroke — only [onSave] does that. */
+@Composable
+private fun ApiKeyField(savedApiKey: String, onSave: (String) -> Unit) {
+    var field by remember { mutableStateOf(savedApiKey) }
+    val dirty = field.trim() != savedApiKey
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = field,
+            onValueChange = { field = it },
+            label = { Text("Gemini API key") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { onSave(field.trim()) }, enabled = dirty) { Text("Save key") }
+            if (!dirty && savedApiKey.isNotBlank()) Text("✓ saved", color = Color(0xFF2E7D32))
+        }
+        Text(
+            "Get a free key at aistudio.google.com/apikey — stored only on this device.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/** Editable dropdown: pick a [GeminiModelCatalog] preset, or just type any
+ * model id — the field is never read-only, so a model Google ships after
+ * this app was built still works without an update. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelField(savedModel: String, onSave: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var field by remember { mutableStateOf(savedModel) }
+    val dirty = field.trim() != savedModel
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+            OutlinedTextField(
+                value = field,
+                onValueChange = { field = it },
+                label = { Text("Gemini model") },
+                singleLine = true,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier.fillMaxWidth().menuAnchor(),
+            )
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                GeminiModelCatalog.PRESETS.forEach { preset ->
+                    DropdownMenuItem(
+                        text = { Text("${preset.displayName} — ${preset.id}") },
+                        onClick = { field = preset.id; expanded = false },
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { onSave(field.trim()) }, enabled = dirty && field.isNotBlank()) { Text("Save model") }
+            if (!dirty) Text("✓ saved", color = Color(0xFF2E7D32))
         }
     }
 }
