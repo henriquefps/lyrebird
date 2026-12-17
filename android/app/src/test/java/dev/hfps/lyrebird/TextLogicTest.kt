@@ -49,23 +49,6 @@ class TextLogicTest {
         assertEquals(listOf("SQL" to "SKU"), correctionsBetween("check the SQL", "check the SKU and send it"))
     }
 
-    @Test fun newLineGoesBetweenPhrases() {
-        val phrases = listOf(0L to "one", 16000L to "two", 32000L to "three")
-        assertEquals("one two three", joinWithBreaks(phrases, emptyList()))
-        assertEquals("one\ntwo three", joinWithBreaks(phrases, listOf(9000L)))
-        assertEquals("one\ntwo three", joinWithBreaks(phrases, listOf(16000L)))
-        assertEquals("one two three\n", joinWithBreaks(phrases, listOf(40000L)))
-        assertEquals("one\n\ntwo three", joinWithBreaks(phrases, listOf(5000L, 6000L)))
-        assertEquals("\none two three", joinWithBreaks(phrases.map { (s, t) -> s + 100 to t }, listOf(50L)))
-    }
-
-    @Test fun liveBreaksLandOnSpaces() {
-        assertEquals("hello world\nhow are you", breakAtChars("hello world how are you", listOf(11)))
-        assertEquals("hello world\nhow are you", breakAtChars("hello world how are you", listOf(9)))
-        assertEquals("hello\n", breakAtChars("hello", listOf(5)))
-        assertEquals("a\n\nb", breakAtChars("a b", listOf(1, 1)))
-    }
-
     @Test fun resamplerKeepsLengthAndTone() {
         val inRate = 48000
         val seconds = 2

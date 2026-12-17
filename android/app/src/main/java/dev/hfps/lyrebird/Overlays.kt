@@ -2,6 +2,7 @@ package dev.hfps.lyrebird
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -129,15 +135,19 @@ private fun OverlayCard(modifier: Modifier = Modifier, content: @Composable () -
  * this dictation (New line, Cancel). They go away while the text is being finished.
  */
 @Composable
-fun LiveCaption(text: String, finishing: Boolean, onNewLine: () -> Unit, onCancel: () -> Unit) {
+fun LiveCaption(text: String, finishing: Boolean, levels: List<Float>, onNewLine: () -> Unit, onCancel: () -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(text) { scroll.animateScrollTo(scroll.maxValue) }
     OverlayCard {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Eyebrow(
-                stringResource(if (finishing) R.string.caption_finishing else R.string.caption_listening),
-                color = HfpsTheme.colors.primary,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Eyebrow(
+                    stringResource(if (finishing) R.string.caption_finishing else R.string.caption_listening),
+                    Modifier.weight(1f),
+                    color = HfpsTheme.colors.primary,
+                )
+                LevelMeter(levels)
+            }
             Text(
                 text.ifEmpty { stringResource(R.string.caption_hint) },
                 modifier = Modifier.padding(top = 4.dp).heightIn(max = 96.dp).verticalScroll(scroll),
@@ -155,21 +165,42 @@ fun LiveCaption(text: String, finishing: Boolean, onNewLine: () -> Unit, onCance
     }
 }
 
+/**
+ * The microphone's input level, newest on the right: bars that move with the voice and lie flat in silence, so
+ * you can see it hears you. Empty when not recording.
+ */
+@Composable
+fun LevelMeter(levels: List<Float>, modifier: Modifier = Modifier) {
+    val color = HfpsTheme.colors.primary
+    val description = stringResource(R.string.level_description)
+    Canvas(modifier.size(width = (DictationCore.LEVEL_BARS * 5).dp, height = 24.dp).semantics { contentDescription = description }) {
+        val step = size.width / DictationCore.LEVEL_BARS
+        val bar = step * 0.6f
+        levels.forEachIndexed { i, level ->
+            val h = maxOf(bar, level * size.height)
+            val x = i * step + (step - bar) / 2
+            drawRoundRect(color, Offset(x, (size.height - h) / 2), Size(bar, h), CornerRadius(bar / 2))
+        }
+    }
+}
+
 /** Next to the bubble for a few seconds after an insertion: removes exactly that text from the field. */
 @Composable
-fun UndoPill(onUndo: () -> Unit) {
+fun UndoPill(onUndo: () -> Unit, enabled: Boolean = true) {
     val c = HfpsTheme.colors
     Surface(
         onClick = onUndo,
+        enabled = enabled,
         shape = HfpsTheme.shapes.control,
         color = c.card,
         contentColor = c.cardForeground,
         border = BorderStroke(1.dp, c.hairline),
         shadowElevation = 2.dp,
     ) {
+        val tint = if (enabled) c.cardForeground else c.mutedForeground
         Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(PhosphorRegular.ArrowCounterClockwise, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(stringResource(R.string.action_undo), Modifier.padding(start = 8.dp), style = HfpsTheme.typography.uiMedium)
+            Icon(PhosphorRegular.ArrowCounterClockwise, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+            Text(stringResource(R.string.action_undo), Modifier.padding(start = 8.dp), style = HfpsTheme.typography.uiMedium, color = tint)
         }
     }
 }

@@ -52,7 +52,6 @@ import dev.hfps.lyrebird.designsystem.components.HfpsGroup
 import dev.hfps.lyrebird.designsystem.components.HfpsGroupedScaffold
 import dev.hfps.lyrebird.designsystem.components.HfpsListRow
 import dev.hfps.lyrebird.designsystem.components.HfpsSheetActions
-import dev.hfps.lyrebird.designsystem.components.HfpsSwitchRow
 import dev.hfps.lyrebird.designsystem.components.HfpsTopBar
 import dev.hfps.lyrebird.designsystem.components.PrimaryButton
 import dev.hfps.lyrebird.designsystem.components.RowMark
@@ -341,14 +340,14 @@ private fun OverlayPreview(palette: HfpsPalette, sizeDp: Int, right: Boolean, id
             Modifier.fillMaxWidth().background(HfpsTheme.colors.background).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LiveCaption(stringResource(R.string.preview_caption), finishing = false, onNewLine = {}, onCancel = {})
+            LiveCaption(stringResource(R.string.preview_caption), finishing = false, PREVIEW_LEVELS, onNewLine = {}, onCancel = {})
             Row(
                 Modifier.align(if (right) Alignment.End else Alignment.Start),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val items = listOf<@Composable () -> Unit>(
-                    { UndoPill {} },
+                    { UndoPill(onUndo = {}) },
                     { BubbleDisc(BubbleLook.RECORDING, sizeDp.dp) },
                     { BubbleDisc(BubbleLook.READY, sizeDp.dp, Modifier.alpha(idleOpacity)) },
                 )
@@ -368,10 +367,9 @@ fun keyboardEnabled(context: Context) =
 fun KeyboardScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(false) }
-    var returns by remember { mutableStateOf(BubbleSettings.keyboardReturns(context)) }
     OnResume { enabled = keyboardEnabled(context) }
     Page(R.string.screen_keyboard, R.string.keyboard_intro, onBack) {
-        HfpsGroup(title = stringResource(R.string.keyboard_group_setup)) {
+        HfpsGroup(title = stringResource(R.string.keyboard_group_setup), footnote = stringResource(R.string.keyboard_footnote)) {
             HfpsListRow(
                 stringResource(R.string.keyboard_enable),
                 subtitle = stringResource(R.string.keyboard_enable_subtitle),
@@ -394,16 +392,11 @@ fun KeyboardScreen(onBack: () -> Unit) {
             HfpsListRow(stringResource(R.string.keyboard_switch_nav), subtitle = stringResource(R.string.keyboard_switch_nav_subtitle))
             HfpsListRow(stringResource(R.string.keyboard_switch_gboard), subtitle = stringResource(R.string.keyboard_switch_gboard_subtitle))
         }
-        HfpsGroup(title = stringResource(R.string.keyboard_group_behaviour), footnote = stringResource(R.string.keyboard_footnote)) {
-            HfpsSwitchRow(
-                title = stringResource(R.string.keyboard_returns),
-                subtitle = stringResource(R.string.keyboard_returns_subtitle),
-                checked = returns,
-                onCheckedChange = { returns = it; BubbleSettings.setKeyboardReturns(context, it) },
-            )
-        }
     }
 }
+
+/** A voice-like level trace for the preview. */
+private val PREVIEW_LEVELS = List(DictationCore.LEVEL_BARS) { i -> listOf(0f, 0.2f, 0.6f, 0.9f, 0.5f, 0.75f, 0.3f, 0.1f)[i % 8] }
 
 // MARK: - Memory
 
