@@ -38,7 +38,7 @@ import dev.hfps.lyrebird.designsystem.components.RowMark
 import dev.hfps.lyrebird.designsystem.icons.PhosphorRegular
 import dev.hfps.lyrebird.designsystem.theme.HfpsTheme
 
-enum class Screen { HOME, ENGINE, API_KEY, VOCABULARY, BUBBLE, MEMORY, HISTORY }
+enum class Screen { HOME, ENGINE, API_KEY, DICTIONARY, BUBBLE, APPEARANCE, MEMORY, HISTORY }
 
 class MainActivity : ComponentActivity() {
 
@@ -66,6 +66,18 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        LyrebirdAccessibilityService.appInFront = true
+        LyrebirdAccessibilityService.instance?.refreshKeyboard()
+    }
+
+    override fun onPause() {
+        LyrebirdAccessibilityService.appInFront = false
+        LyrebirdAccessibilityService.instance?.refreshKeyboard()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -96,8 +108,9 @@ private fun App(requested: Screen?, onRequestHandled: () -> Unit, onRequestMic: 
         Screen.HOME -> HomeScreen(onRequestMic, open)
         Screen.ENGINE -> EngineScreen(back, open)
         Screen.API_KEY -> ApiKeyScreen(back)
-        Screen.VOCABULARY -> VocabularyScreen(back)
-        Screen.BUBBLE -> BubbleScreen(back)
+        Screen.DICTIONARY -> DictionaryScreen(back)
+        Screen.BUBBLE -> BubbleScreen(back, open)
+        Screen.APPEARANCE -> AppearanceScreen(back)
         Screen.MEMORY -> MemoryScreen(back)
         Screen.HISTORY -> HistoryScreen(back)
     }
@@ -134,6 +147,7 @@ private fun HomeScreen(onRequestMic: () -> Unit, open: (Screen) -> Unit) {
     var engineReady by remember { mutableStateOf(false) }
     var engineValue by remember { mutableStateOf("") }
     var historyCount by remember { mutableIntStateOf(0) }
+    var dictionaryCount by remember { mutableIntStateOf(0) }
     val refresh = {
         mic = hasMic(context)
         overlay = Settings.canDrawOverlays(context)
@@ -147,6 +161,7 @@ private fun HomeScreen(onRequestMic: () -> Unit, open: (Screen) -> Unit) {
             res.getString(R.string.engine_value_offline, SelectedModel.get(context).displayName)
         }
         historyCount = HistoryStore.getAll(context).size
+        Dictionary.get(context).let { dictionaryCount = it.replacements.size + it.words.size }
     }
     OnResume(refresh)
     val allReady = mic && overlay && accessibility && engineReady
@@ -190,6 +205,13 @@ private fun HomeScreen(onRequestMic: () -> Unit, open: (Screen) -> Unit) {
                 onClick = { open(Screen.ENGINE) },
             )
             HfpsListRow(stringResource(R.string.screen_bubble), icon = PhosphorRegular.SlidersHorizontal, mark = RowMark.Screen, onClick = { open(Screen.BUBBLE) })
+            HfpsListRow(
+                stringResource(R.string.screen_dictionary),
+                icon = PhosphorRegular.BookOpenText,
+                value = dictionaryCount.toString(),
+                mark = RowMark.Screen,
+                onClick = { open(Screen.DICTIONARY) },
+            )
             HfpsListRow(
                 stringResource(R.string.screen_memory),
                 icon = PhosphorRegular.Memory,

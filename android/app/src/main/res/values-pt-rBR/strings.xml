@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_description">Permite que o lyrebird veja quando o teclado está aberto, para mostrar o microfone flutuante só nessa hora, e cole o texto ditado no campo em que você está digitando. Ele não lê a sua tela nem grava o que você digita.</string>
+    <string name="accessibility_service_description">Permite ao lyrebird ver quando o teclado está aberto, para mostrar o microfone flutuante só nessa hora, e colar o texto ditado no campo em que você está digitando. Depois de um ditado ele lê aquele campo por até um minuto, para poder desfazer e aprender as correções que você fizer. Ele não lê o resto da tela nem guarda o que você digita.</string>
 
     <string name="home_intro">Dite em qualquer app: toque no microfone acima do teclado, fale, e o texto vai para onde está o cursor.</string>
     <string name="home_group_mic">Microfone flutuante</string>
     <string name="home_mic_switch">Microfone flutuante</string>
     <string name="home_mic_switch_subtitle">Aparece acima do teclado enquanto você digita, em qualquer app</string>
-    <string name="home_mic_footnote">Toque no microfone para começar e de novo para parar. Uma pausa também para. Toque e segure para abrir o menu.</string>
+    <string name="home_mic_footnote">Toque no microfone para começar. Cada pausa põe o que você disse no cursor, e ele continua ouvindo até você tocar de novo. Toque e segure para o menu.</string>
     <string name="home_mic_footnote_not_ready">Dê as três permissões e configure a transcrição primeiro.</string>
     <string name="home_group_permissions">Permissões</string>
     <string name="perm_mic">Microfone</string>
@@ -23,7 +23,6 @@
     <string name="screen_memory">Memória e bateria</string>
     <string name="screen_history">Histórico</string>
     <string name="screen_api_key">Chave da API do Gemini</string>
-    <string name="screen_vocabulary">Vocabulário</string>
     <string name="engine_value_offline">%1$s</string>
     <string name="engine_value_gemini_live">Gemini Live</string>
     <string name="engine_value_gemini_batch">Gemini</string>
@@ -34,7 +33,7 @@
     <string name="engine_offline">Offline, neste celular</string>
     <string name="engine_offline_detail">Privado e gratuito, funciona sem internet. A legenda aparece frase por frase, a cada pausa.</string>
     <string name="engine_gemini">Gemini, na nuvem</string>
-    <string name="engine_gemini_detail">Limpa hesitações e falsos começos e reconhece o seu vocabulário. Precisa de internet e da sua própria chave da API.</string>
+    <string name="engine_gemini_detail">Tira hesitações e recomeços, e acerta as palavras do seu dicionário. Precisa de internet e da sua própria chave de API.</string>
     <string name="engine_group_model">Modelo offline</string>
     <string name="engine_model_footnote">Baixado uma vez pela internet; depois disso nada do que você fala sai do celular.</string>
     <string name="model_parakeet_description">Português, inglês e outras 23 línguas europeias, misturadas no mesmo ditado</string>
@@ -54,28 +53,20 @@
     <string name="engine_group_gemini_setup">Configuração do Gemini</string>
     <string name="api_key_set">Salva</string>
     <string name="api_key_missing">Não definida</string>
-    <plurals name="vocabulary_terms">
-        <item quantity="one">%1$d termo</item>
-        <item quantity="many">%1$d termos</item>
-        <item quantity="other">%1$d termos</item>
-    </plurals>
     <string name="api_key_intro">A sua chave de aistudio.google.com/apikey. O Gemini cobra nela o áudio que você envia.</string>
     <string name="api_key_footnote">Guardada criptografada neste celular e enviada só para a API do Gemini.</string>
-    <string name="vocabulary_intro">Nomes e termos que o Gemini deve acertar, um por linha: pessoas, produtos, jargão. O Gemini não aceita outras instruções.</string>
-    <string name="vocabulary_field">Um termo por linha</string>
-    <string name="vocabulary_footnote">%1$d de %2$d termos. Usado pelos dois modelos do Gemini; o modelo offline ignora.</string>
 
-    <string name="bubble_intro">Quando o microfone para de ouvir e como ele fica enquanto espera.</string>
+    <string name="bubble_intro">Quando o microfone para de ouvir, como ele aparece e os gestos.</string>
     <string name="bubble_group_listening">Escuta</string>
-    <string name="bubble_silence">Parar depois de uma pausa de</string>
-    <string name="bubble_silence_footnote">Depois que você começa a falar, esse tempo de silêncio encerra o ditado e insere o texto. Toque no microfone para parar antes. Sem fala nenhuma, ele para depois de 8 segundos.</string>
+    <string name="bubble_silence">Inserir depois de uma pausa de</string>
+    <string name="bubble_silence_footnote">Depois que você fala, uma pausa assim coloca a frase no campo; o microfone continua ouvindo. Ele para quando você toca nele, o teclado fecha ou a tela apaga.</string>
     <string name="bubble_group_opacity">Opacidade</string>
     <string name="bubble_opacity_ready">Pronto</string>
     <string name="bubble_opacity_unloaded">Modelo carregando ou liberado</string>
     <string name="bubble_opacity_footnote">O quanto o microfone fica transparente enquanto espera. Gravando, ele fica sempre sólido.</string>
     <string name="bubble_group_gestures">Gestos</string>
     <string name="gesture_tap">Tocar</string>
-    <string name="gesture_tap_value">Começar ou parar</string>
+    <string name="gesture_tap_value">Começa ou para de ouvir</string>
     <string name="gesture_drag">Arrastar</string>
     <string name="gesture_drag_value">Mover</string>
     <string name="gesture_long_press">Tocar e segurar</string>
@@ -122,7 +113,7 @@
     <string name="bubble_description">Microfone do lyrebird</string>
     <string name="caption_listening">Ouvindo</string>
     <string name="caption_finishing">Finalizando</string>
-    <string name="caption_hint">Fale; o texto aparece aqui.</string>
+    <string name="caption_hint">Fale; cada frase entra quando você pausa.</string>
     <string name="fallback_title">Não inserido</string>
     <string name="fallback_body">Este campo não aceitou o texto. Ele está salvo no histórico. Toque num campo e insira de novo, ou copie.</string>
     <string name="menu_history">Histórico</string>
@@ -148,4 +139,76 @@
     <string name="download_channel">Downloads de modelos</string>
     <string name="download_title">Baixando %1$s</string>
     <string name="download_busy">Já tem um download em andamento</string>
+
+    <!-- Aparência -->
+    <string name="screen_appearance">Aparência</string>
+    <string name="appearance_row_subtitle">Cor, tamanho, lado e opacidade do microfone e da legenda</string>
+    <string name="appearance_intro">Como o microfone, a legenda ao vivo e os cartões sobre outros apps aparecem. O app continua violeta; claro ou escuro segue o sistema.</string>
+    <string name="appearance_group_preview">Prévia</string>
+    <string name="appearance_group_palette">Cor</string>
+    <string name="appearance_palette_footnote">As paletas hfps. Todas mantêm o texto legível no claro e no escuro.</string>
+    <string name="appearance_group_bubble">Tamanho e lado</string>
+    <string name="appearance_bubble_footnote">Você também pode arrastar o microfone para o outro lado; ele lembra onde você soltou.</string>
+    <string name="palette_blue">Azul</string>
+    <string name="palette_olive">Oliva</string>
+    <string name="palette_violet">Violeta</string>
+    <string name="palette_rose">Rosa</string>
+    <string name="palette_graphite">Grafite</string>
+    <string name="size_small">Pequeno</string>
+    <string name="size_medium">Médio</string>
+    <string name="size_large">Grande</string>
+    <string name="side_left">Esquerda</string>
+    <string name="side_right">Direita</string>
+    <string name="preview_caption">Me encontra na estação às seis</string>
+    <string name="gestures_footnote">Gravando, a legenda tem Nova linha e Cancelar. Depois que o texto entra, Desfazer aparece ao lado do microfone por alguns segundos.</string>
+
+    <!-- Botões do ditado, desfazer, aprendizado -->
+    <string name="caption_new_line">Nova linha</string>
+    <string name="action_undo">Desfazer</string>
+    <string name="menu_undo">Desfazer o último ditado</string>
+    <string name="toast_discarded">Ditado descartado</string>
+    <string name="toast_undo_failed">Não deu para desfazer com segurança, então o campo ficou como estava</string>
+    <string name="learn_title">Dicionário</string>
+    <string name="learn_question">Sempre trocar “%1$s” por “%2$s”?</string>
+    <string name="learn_always">Sempre</string>
+    <string name="learn_not_now">Agora não</string>
+    <string name="toast_learned">Aprendido: %1$s → %2$s</string>
+
+    <!-- Dicionário -->
+    <string name="screen_dictionary">Dicionário</string>
+    <string name="dictionary_intro">Correções para palavras que os motores erram, e as palavras que você usa e eles deveriam conhecer. O mesmo para offline e Gemini.</string>
+    <string name="dictionary_group_replacements">Trocas</string>
+    <string name="dictionary_replacements_footnote">Palavras inteiras, maiúsculas ou não, em todo ditado e áudio compartilhado, legenda ao vivo inclusive. Quando você corrige palavras ditadas, o lyrebird pergunta uma vez; se você fizer a mesma correção duas vezes, ela passa a valer sozinha.</string>
+    <string name="dictionary_group_words">Suas palavras</string>
+    <string name="dictionary_words_footnote">Nomes, siglas e jargões, até %1$d. O Gemini recebe como vocabulário e o modelo offline Parakeet como hotwords.</string>
+    <string name="dictionary_add_replacement">Adicionar uma troca</string>
+    <string name="dictionary_add_word">Adicionar palavras</string>
+    <string name="replacement_value">%1$s → %2$s</string>
+    <string name="replacement_manual">Adicionada por você</string>
+    <string name="replacement_learned">Aprendida, valendo</string>
+    <string name="replacement_pending">Aprendida uma vez, vale depois de mais uma; salve para valer já</string>
+    <string name="replacement_edit_title">Troca</string>
+    <string name="replacement_sheet_subtitle">Quando o motor escrever a primeira, o lyrebird escreve a segunda.</string>
+    <string name="replacement_heard">Ouvido</string>
+    <string name="replacement_write">Escrever</string>
+    <string name="word_edit_title">Palavra</string>
+    <string name="word_add_subtitle">Uma por linha: pessoas, produtos, siglas.</string>
+    <string name="word_edit_subtitle">Escreva do jeito que você quer que apareça.</string>
+    <string name="word_field">Palavra ou expressão</string>
+    <string name="action_delete">Apagar</string>
+    <string name="action_share">Compartilhar</string>
+
+    <!-- Áudio compartilhado -->
+    <string name="share_label">Transcrever</string>
+    <string name="screen_shared">Áudio compartilhado</string>
+    <string name="shared_intro">Transcrito com %1$s, na ordem em que foi compartilhado, e salvo no histórico. Pode sair desta tela; continua sozinho.</string>
+    <string name="shared_empty">Compartilhe um arquivo de áudio ou mensagem de voz com o lyrebird para transcrever</string>
+    <string name="shared_waiting">Na fila</string>
+    <string name="shared_decoding">Lendo o áudio</string>
+    <string name="shared_transcribing">Transcrevendo, parte %1$d de %2$d</string>
+    <string name="shared_done">Pronto, salvo no histórico</string>
+    <string name="shared_failed">Não deu para transcrever: %1$s</string>
+    <string name="shared_no_speech">Nenhuma fala encontrada</string>
+    <string name="history_shared">%1$s, de áudio compartilhado</string>
+    <string name="toast_incomplete">Parte do ditado não foi transcrita; a gravação está no histórico</string>
 </resources>

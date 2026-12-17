@@ -31,7 +31,7 @@ class GeminiCloudEngine(private val context: Context) : TranscriptionEngine {
         check(apiKey.isNotBlank()) { context.getString(R.string.error_no_api_key) }
 
         val transcription = JSONObject().put("mode", "smart")
-        val vocabulary = EngineSettings.vocabulary(context)
+        val vocabulary = Dictionary.words(context)
         if (vocabulary.isNotEmpty()) transcription.put("custom_vocabulary", JSONArray(vocabulary))
         val body = JSONObject()
             .put("model", GeminiModelCatalog.BATCH)
