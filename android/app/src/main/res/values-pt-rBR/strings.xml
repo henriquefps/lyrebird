@@ -242,10 +242,8 @@
     <string name="keyboard_switch_nav">Botão de teclado na barra de navegação</string>
     <string name="keyboard_switch_gboard">Toque longo na barra de espaço do Gboard</string>
     <string name="keyboard_switch_footnote">A tecla de microfone do Gboard sempre abre a digitação por voz do Google; ela não passa para o lyrebird. Para voltar, use a tecla de teclado no canto superior direito do painel do lyrebird.</string>
-    <string name="keyboard_group_behaviour">Ao parar</string>
-    <string name="keyboard_returns">Voltar ao teclado anterior</string>
-    <string name="keyboard_returns_subtitle">Depois que a última frase entra, para você continuar digitando</string>
     <string name="keyboard_footnote">Mesmo mecanismo, dicionário, histórico e duração da pausa do microfone flutuante. Cada pausa confirma a frase; o microfone segue ouvindo até você tocar nele, trocar de teclado, sair do campo ou a tela apagar.</string>
     <string name="keyboard_switch_nav_subtitle">O botão do próprio Android sob o teclado troca de teclado. Nos Samsung, ative em Configurações › Gerenciamento geral › Lista de teclados e padrão.</string>
     <string name="keyboard_switch_gboard_subtitle">Mostra a lista de teclados do Gboard quando ele tem dois ou mais idiomas.</string>
+    <string name="level_description">Nível do microfone</string>
 </resources>

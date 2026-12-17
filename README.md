@@ -9,19 +9,21 @@ and the text goes where your cursor is. Named for the bird famous for repeating 
   Drag the mic to move it; long-press it for the menu.
 - **Only while you type.** The mic shows only while the soft keyboard is on screen, so it is never in the way
   of a video or a game, and cannot be pressed by accident.
-- **Live caption with buttons.** While you speak, a caption above the mic shows the phrase not inserted yet, with
-  **New line** (a line break between what you said and what comes next) and **Cancel** (drop it and stop).
-- **Undo.** After each phrase goes in, Undo shows next to the mic for 5 seconds (and stays in the mic's menu while
-  that field has focus). It removes exactly that phrase, or says it cannot and leaves the field alone.
+- **Live caption with buttons.** While you speak, a caption above the mic shows the phrase not inserted yet and a
+  level meter that moves with your voice (flat in silence), with **New line** (a line break at the cursor now,
+  after what you said so far) and **Cancel** (drop it and stop).
+- **Undo.** After each phrase or line break goes in, Undo shows next to the mic for 5 seconds (and stays in the
+  mic's menu while that field has focus). It is greyed out while a phrase is still on its way, and removes exactly
+  the last insertion, or says it cannot (the field changed) and leaves the field alone.
 - **A dictionary that learns.** Replacements ("heard → write", whole words, any case) apply to every engine, live
   caption included, and your words (names, acronyms, jargon) go to Gemini as vocabulary and to Parakeet as
   hotwords. When you correct dictated words, lyrebird asks once whether to always replace them; the same fix made
   twice applies by itself.
 - **A voice keyboard too.** Switch to the lyrebird keyboard with the keyboard button under any keyboard (on
   Samsung, "Keyboard button on navigation bar") or Gboard's long press on space (when Gboard has two or more
-  languages). The phrase being heard shows inside the field as you speak and is committed at each pause; keys for
-  New line, Undo, space, backspace and back to your keyboard, where it also returns by itself when you stop
-  (a setting). Password fields get a notice instead of the mic. Gboard's own mic key always opens Google voice
+  languages). The phrase being heard shows inside the field as you speak and is committed at each pause, with the
+  same level meter; keys for New line, Undo, space, backspace and back to your keyboard. Stopping the mic keeps
+  the panel open; only the keyboard key goes back. Password fields get a notice instead of the mic. Gboard's own mic key always opens Google voice
   typing; it cannot hand off to another voice keyboard.
 - **Transcribe shared audio.** Share a voice note (WhatsApp's Opus), m4a, mp3 or wav to lyrebird: it is
   transcribed on the phone, split at pauses, with Copy and Share, and kept in history. Several files go in order.

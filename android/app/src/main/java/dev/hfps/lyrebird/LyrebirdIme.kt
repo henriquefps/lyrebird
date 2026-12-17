@@ -25,7 +25,7 @@ import dev.hfps.lyrebird.designsystem.theme.HfpsPalette
 
 /**
  * lyrebird as a voice keyboard, next to the user's own: switched to from the system keyboard button or Gboard's
- * long press on space, and back with its keyboard key (or by itself when a dictation ends, [BubbleSettings.keyboardReturns]).
+ * long press on space, and back with its keyboard key. Stopping the mic leaves the panel open, ready for the next one.
  *
  * The same dictation as the floating mic ([DictationCore]). What is being said shows inside the field as composing
  * text; each pause commits the phrase. Undo, New line, backspace and space act through the InputConnection, and
@@ -49,7 +49,6 @@ class LyrebirdIme : InputMethodService() {
     private var dictationInput = -1
     private var caption = ""
     private var spaces: Pair<String, String>? = null // spaces around the composing text, chosen when it started (null: none shown)
-    private var stoppedByTap = false
     private var switchWhenDone = false
     private var learning = true // false in fields that ask for no personalised learning (incognito)
 
@@ -68,7 +67,7 @@ class LyrebirdIme : InputMethodService() {
         override fun onEnded() {
             caption = ""
             showComposing()
-            if (switchWhenDone || (stoppedByTap && BubbleSettings.keyboardReturns(this@LyrebirdIme))) switchBack()
+            if (switchWhenDone) switchBack()
             switchWhenDone = false
         }
     }
@@ -97,6 +96,7 @@ class LyrebirdIme : InputMethodService() {
         return overlayView(this, owner, { palette }) {
             KeyboardPanel(
                 look = look,
+                levels = DictationCore.levels,
                 status = status,
                 micSize = micDp,
                 password = password,
@@ -186,7 +186,7 @@ class LyrebirdIme : InputMethodService() {
             state != DictationCore.State.IDLE -> KeyboardStatus.FINISHING
             else -> KeyboardStatus.READY
         }
-        canUndo = undoStack.isNotEmpty()
+        canUndo = undoStack.isNotEmpty() && !DictationCore.pending // a phrase on its way would land after the undo
     }
 
     // MARK: - Keys
@@ -198,20 +198,20 @@ class LyrebirdIme : InputMethodService() {
                 dictationInput = input
                 caption = ""
                 spaces = null
-                stoppedByTap = false
                 learnPair = null
                 DictationCore.start(client)
             }
-            mine && DictationCore.state == DictationCore.State.RECORDING -> {
-                stoppedByTap = true
-                DictationCore.stop()
-            }
+            mine && DictationCore.state == DictationCore.State.RECORDING -> DictationCore.stop()
         }
     }
 
+    /** A line break at the cursor now; while dictating, after what was said so far lands. Undo takes it back. */
     private fun newLine() {
-        if (mine && DictationCore.state == DictationCore.State.RECORDING) DictationCore.newLine()
-        else currentInputConnection?.commitText("\n", 1)
+        if (mine && DictationCore.state == DictationCore.State.RECORDING) return DictationCore.newLine()
+        val ic = currentInputConnection ?: return
+        ic.commitText("\n", 1)
+        undoStack.add("\n")
+        refresh()
     }
 
     /** Back to the previous keyboard; while dictating, once the last phrase is in. */

@@ -78,7 +78,7 @@ class OverlayService : Service() {
     private var learnView: View? = null
     private var learnPair by mutableStateOf("" to "")
     private val insertQueue = ArrayDeque<String>()
-    private var inserting = false
+    private var inserting by mutableStateOf(false) // a phrase is being pasted (Undo waits for it)
     private val keyboardGone = Runnable { if (keyboardTop == null && mine) DictationCore.stop() }
     private val hideUndo = Runnable { dismissUndo() }
     private val hideLearn = Runnable { dismissLearn() }
@@ -361,7 +361,7 @@ class OverlayService : Service() {
         val params = overlayParams(resources.displayMetrics.widthPixels - dp(24), WindowManager.LayoutParams.WRAP_CONTENT, touchable = true)
             .apply { x = dp(12) }
         captionView = overlayView(this, owner, { palette }) {
-            LiveCaption(captionText, finishing, onNewLine = DictationCore::newLine, onCancel = DictationCore::cancel)
+            LiveCaption(captionText, finishing, DictationCore.levels, onNewLine = DictationCore::newLine, onCancel = DictationCore::cancel)
         }.apply { aboveBubble(params) }.also { windowManager.addView(it, params) }
     }
 
@@ -415,7 +415,7 @@ class OverlayService : Service() {
             x = if (BubbleSettings.onRight(this@OverlayService)) resources.displayMetrics.widthPixels - width - dp(EDGE_DP) else dp(EDGE_DP)
             y = (bubbleParams.y - dp(MENU_HEIGHT_DP)).coerceAtLeast(0)
         }
-        val canUndo = LyrebirdAccessibilityService.instance?.canUndo() == true
+        val canUndo = !inserting && !DictationCore.pending && LyrebirdAccessibilityService.instance?.canUndo() == true
         menuView = overlayView(this, owner, { palette }) {
             BubbleMenu(
                 onUndo = if (canUndo) { { dismissMenu(); undo() } } else null,
@@ -452,7 +452,7 @@ class OverlayService : Service() {
         params.y = bubbleParams.y
         params.x = if (right) 0 else bubbleParams.x + dp(windowDp)
         undoView = overlayView(this, owner, { palette }) {
-            Box(Modifier.padding(4.dp)) { UndoPill(::undo) }
+            Box(Modifier.padding(4.dp)) { UndoPill(::undo, enabled = !inserting && !DictationCore.pending) }
         }.apply {
             addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 val x = if (right) bubbleParams.x - v.width else params.x

@@ -58,6 +58,7 @@ enum class KeyboardStatus { READY, LISTENING, FINISHING, PASSWORD }
 @Composable
 fun KeyboardPanel(
     look: BubbleLook,
+    levels: List<Float>,
     status: KeyboardStatus,
     micSize: Int,
     password: Boolean,
@@ -94,6 +95,7 @@ fun KeyboardPanel(
                 Modifier.weight(1f).padding(start = 8.dp),
                 color = if (status == KeyboardStatus.LISTENING) c.primary else c.mutedForeground,
             )
+            if (status == KeyboardStatus.LISTENING) LevelMeter(levels, Modifier.padding(end = 12.dp))
             Key(PhosphorRegular.Keyboard, stringResource(R.string.keyboard_switch_back), onSwitch, Modifier.size(48.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

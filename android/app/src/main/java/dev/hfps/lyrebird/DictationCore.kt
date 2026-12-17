@@ -8,6 +8,10 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.math.log10
 
 /**
  * The dictation both ways of dictating share: the floating mic ([OverlayService]) and the keyboard ([LyrebirdIme]).
@@ -44,6 +48,14 @@ object DictationCore {
     val listeners = LinkedHashSet<() -> Unit>()
 
     val engineReady: Boolean get() = engine.isReady
+
+    /** Something said is still on its way to the field (being transcribed, captioned or finishing): Undo waits. */
+    var pending by mutableStateOf(false)
+        private set
+
+    /** The last [LEVEL_BARS] input levels (0 silence to 1 loud), newest last, while recording. */
+    var levels by mutableStateOf(emptyList<Float>())
+        private set
 
     private lateinit var app: Context
     private lateinit var recorder: AudioRecorder
@@ -127,6 +139,8 @@ object DictationCore {
             onPhrase = { text -> handler.post { if (dictation === d) commit(text) } },
             // Said at once (the dictation goes on); at the end a toast says the recording is in history.
             onError = { message -> handler.post { Toast.makeText(app, message, Toast.LENGTH_LONG).show() } },
+            onPending = { p -> handler.post { if (dictation === d) updatePending(p) } },
+            onLevel = { rms -> handler.post { if (dictation === d) levels = (levels + level(rms)).takeLast(LEVEL_BARS) } },
         )
         if (!recorder.start { d.onAudio(it) }) {
             d.cancel()
@@ -136,6 +150,8 @@ object DictationCore {
         this.client = client
         session = null
         sessionText.setLength(0)
+        levels = List(LEVEL_BARS) { 0f }
+        pending = false
         state = State.RECORDING
         app.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         notifyListeners()
@@ -143,7 +159,7 @@ object DictationCore {
         return true
     }
 
-    /** A line break after the phrase already said, before the next one. */
+    /** A line break at the cursor now, after what was said so far ([Dictation.newLine]). */
     fun newLine() {
         dictation?.newLine()
     }
@@ -170,6 +186,8 @@ object DictationCore {
         val d = dictation ?: return
         if (state != State.RECORDING) return
         state = State.FINISHING
+        levels = emptyList()
+        pending = true
         notifyListeners()
         val samples = recorder.stop()
         Thread {
@@ -199,6 +217,7 @@ object DictationCore {
         if (state != State.RECORDING) return
         val samples = recorder.stop()
         d.cancel()
+        levels = emptyList()
         session?.let { id -> Thread { runCatching { HistoryStore.attachAudio(app, id, samples) } }.start() }
         toast(R.string.toast_discarded)
         end()
@@ -210,6 +229,7 @@ object DictationCore {
         dictation = null
         client = null
         state = State.IDLE
+        pending = false
         scheduleUnload()
         c?.onEnded()
         notifyListeners()
@@ -240,6 +260,16 @@ object DictationCore {
         toast(app.getString(R.string.toast_learned, entry.first, entry.second))
     }
 
+    private fun updatePending(p: Boolean) {
+        val now = p || state == State.FINISHING
+        if (pending == now) return
+        pending = now
+        notifyListeners()
+    }
+
+    /** RMS to 0..1 on a log scale: -55 dBFS (room noise) is flat, -15 dBFS (close speech) full. */
+    private fun level(rms: Float) = ((20 * log10(rms.coerceAtLeast(1e-6f)) + 55f) / 40f).coerceIn(0f, 1f)
+
     private fun notifyListeners() = listeners.toList().forEach { it() }
 
     fun toast(res: Int) = toast(app.getString(res))
@@ -248,4 +278,5 @@ object DictationCore {
 
     /** Release the offline model this long after the last dictation or after the keyboard closes. */
     const val UNLOAD_AFTER_MS = 2 * 60 * 1000L
+    const val LEVEL_BARS = 24
 }
