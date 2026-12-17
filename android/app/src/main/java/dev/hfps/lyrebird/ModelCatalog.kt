@@ -10,6 +10,8 @@ enum class ModelType { NEMO_TRANSDUCER, WHISPER }
 data class ModelInfo(
     val id: String,
     val displayName: String,
+    /** What it covers (languages), shown under the name. */
+    val description: Int,
     val url: String,
     val type: ModelType,
     val encoderFile: String,
@@ -25,7 +27,8 @@ data class ModelInfo(
 object ModelCatalog {
     val PARAKEET_V3 = ModelInfo(
         id = "parakeet-v3",
-        displayName = "Parakeet TDT v3 (English + 24 other European languages)",
+        displayName = "Parakeet TDT v3",
+        description = R.string.model_parakeet_description,
         url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
         type = ModelType.NEMO_TRANSDUCER,
         encoderFile = "encoder.int8.onnx",
@@ -37,7 +40,8 @@ object ModelCatalog {
 
     val WHISPER_TURBO_KO = ModelInfo(
         id = "whisper-turbo-ko",
-        displayName = "Whisper Turbo (Korean)",
+        displayName = "Whisper Turbo",
+        description = R.string.model_whisper_ko_description,
         url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2",
         type = ModelType.WHISPER,
         encoderFile = "turbo-encoder.int8.onnx",

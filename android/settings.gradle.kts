@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "lyrebird"
 include(":app")
+include(":core:designsystem")

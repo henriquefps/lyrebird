@@ -1,4 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">lyrebird</string>
-    <string name="accessibility_service_description">Lets lyrebird type the transcribed text into whatever field is focused when you release the floating mic button. It only inserts text you dictated — it doesn\'t read your screen otherwise or track anything.</string>
+    <!-- Every string has its pt-BR twin in values-pt-rBR/strings.xml. -->
+    <string name="app_name" translatable="false">lyrebird</string>
+    <string name="accessibility_service_description">Lets lyrebird see when the keyboard is open, to show the floating mic only then, and paste the text you dictate into the field you are typing in. It does not read your screen or record what you type.</string>
+
+    <!-- Home -->
+    <string name="home_intro">Dictate into any app: tap the mic above the keyboard, speak, and the text goes where your cursor is.</string>
+    <string name="home_group_mic">Floating mic</string>
+    <string name="home_mic_switch">Floating mic</string>
+    <string name="home_mic_switch_subtitle">Shows above the keyboard while you type, in any app</string>
+    <string name="home_mic_footnote">Tap the mic to start and again to stop. A pause also stops it. Long-press it for the menu.</string>
+    <string name="home_mic_footnote_not_ready">Grant the three permissions and set up the engine first.</string>
+    <string name="home_group_permissions">Permissions</string>
+    <string name="perm_mic">Microphone</string>
+    <string name="perm_mic_subtitle">To hear you while the mic is recording, and only then</string>
+    <string name="perm_overlay">Display over other apps</string>
+    <string name="perm_overlay_subtitle">To show the mic, the live caption and the card above other apps</string>
+    <string name="perm_accessibility">Accessibility</string>
+    <string name="perm_accessibility_subtitle">To see when the keyboard is open and paste the text at your cursor</string>
+    <string name="perm_granted">Allowed</string>
+    <string name="perm_grant">Allow</string>
+    <string name="home_group_settings">Settings</string>
+    <string name="screen_engine">Transcription</string>
+    <string name="screen_bubble">Mic and silence</string>
+    <string name="screen_memory">Memory and battery</string>
+    <string name="screen_history">History</string>
+    <string name="screen_api_key">Gemini API key</string>
+    <string name="screen_vocabulary">Vocabulary</string>
+    <string name="engine_value_offline">%1$s</string>
+    <string name="engine_value_gemini_live">Gemini Live</string>
+    <string name="engine_value_gemini_batch">Gemini</string>
+    <string name="engine_not_ready">Not ready: download the model or add your Gemini key</string>
+
+    <!-- Engine -->
+    <string name="engine_intro">Where your speech becomes text. You can switch at any time; the next dictation uses the new choice.</string>
+    <string name="engine_group_where">Engine</string>
+    <string name="engine_offline">Offline, on this phone</string>
+    <string name="engine_offline_detail">Private and free, works without internet. The caption fills in phrase by phrase, at each pause.</string>
+    <string name="engine_gemini">Gemini, in the cloud</string>
+    <string name="engine_gemini_detail">Cleans up filler words and false starts, and recognises your vocabulary. Needs internet and your own API key.</string>
+    <string name="engine_group_model">Offline model</string>
+    <string name="engine_model_footnote">Downloaded once over the internet; after that nothing you say leaves the phone.</string>
+    <string name="model_parakeet_description">Portuguese, English and 23 other European languages, mixed in one dictation</string>
+    <string name="model_whisper_ko_description">Korean</string>
+    <string name="model_downloaded">Downloaded</string>
+    <string name="model_not_downloaded">Not downloaded (%1$d MB)</string>
+    <string name="model_downloading">Downloading, %1$d%%</string>
+    <string name="model_extracting">Unpacking, this takes a minute or two</string>
+    <string name="model_failed">Download failed: %1$s</string>
+    <string name="model_download">Download %1$s (%2$d MB)</string>
+    <string name="engine_group_gemini_model">Gemini model</string>
+    <string name="gemini_live">Transcribe Live 1</string>
+    <string name="gemini_live_detail">Word by word while you speak. About US$0.38 per hour of audio.</string>
+    <string name="gemini_batch">Transcribe 1</string>
+    <string name="gemini_batch_detail">Phrase by phrase, at each pause. About US$0.19 per hour of audio.</string>
+    <string name="engine_gemini_footnote">Both detect Portuguese and English on their own, even mixed. Billed to your key by the hour of audio sent.</string>
+    <string name="engine_group_gemini_setup">Gemini setup</string>
+    <string name="api_key_set">Saved</string>
+    <string name="api_key_missing">Not set</string>
+    <plurals name="vocabulary_terms">
+        <item quantity="one">%1$d term</item>
+        <item quantity="other">%1$d terms</item>
+    </plurals>
+    <string name="api_key_intro">Your own key from aistudio.google.com/apikey. Gemini bills it for the audio you send.</string>
+    <string name="api_key_footnote">Stored encrypted on this phone and sent only to the Gemini API.</string>
+    <string name="vocabulary_intro">Names and terms Gemini should get right, one per line: people, products, jargon. Gemini takes no other instructions.</string>
+    <string name="vocabulary_field">One term per line</string>
+    <string name="vocabulary_footnote">%1$d of %2$d terms. Used by both Gemini models; the offline model ignores it.</string>
+
+    <!-- Bubble -->
+    <string name="bubble_intro">When the mic stops listening and how it looks while it waits.</string>
+    <string name="bubble_group_listening">Listening</string>
+    <string name="bubble_silence">Stop after a pause of</string>
+    <string name="bubble_silence_footnote">Once you have spoken, this much silence ends the dictation and inserts the text. Tap the mic to stop sooner. With no speech at all it stops after 8 seconds.</string>
+    <string name="bubble_group_opacity">Opacity</string>
+    <string name="bubble_opacity_ready">Ready</string>
+    <string name="bubble_opacity_unloaded">Model loading or released</string>
+    <string name="bubble_opacity_footnote">How see-through the mic is while it waits. It is always solid while recording.</string>
+    <string name="bubble_group_gestures">Gestures</string>
+    <string name="gesture_tap">Tap</string>
+    <string name="gesture_tap_value">Start or stop</string>
+    <string name="gesture_drag">Drag</string>
+    <string name="gesture_drag_value">Move it</string>
+    <string name="gesture_long_press">Long press</string>
+    <string name="gesture_long_press_value">Menu</string>
+    <string name="seconds_value">%1$.1f s</string>
+    <string name="percent_value">%1$d%%</string>
+
+    <!-- Memory -->
+    <string name="memory_intro">What the offline model costs on this phone. It loads when the keyboard opens and is released 2 minutes after the last dictation or after the keyboard closes.</string>
+    <string name="memory_group_now">Now</string>
+    <string name="memory_model">Offline model</string>
+    <string name="memory_loaded">In memory</string>
+    <string name="memory_not_loaded">Released</string>
+    <string name="memory_app">lyrebird in total</string>
+    <string name="memory_now_footnote">Memory held while idle costs almost no battery; it can make Android close other apps sooner. The work happens while transcribing.</string>
+    <string name="memory_release_now">Release the model now</string>
+    <string name="memory_group_load">Last load</string>
+    <string name="memory_model_ram">Model memory</string>
+    <string name="memory_load_time">Load time</string>
+    <string name="memory_when">When</string>
+    <string name="memory_group_transcription">Last phrase transcribed</string>
+    <string name="memory_transcription_time">Time to transcribe</string>
+    <string name="memory_audio_length">Audio</string>
+    <string name="memory_transcription_footnote">Measured on this phone, offline model only.</string>
+    <string name="mb_value">%1$d MB</string>
+    <string name="just_now">Just now</string>
+    <string name="never">Never</string>
+
+    <!-- History -->
+    <string name="history_intro">Every dictation, newest first, saved before it is inserted. Recordings are kept for 7 days.</string>
+    <string name="history_empty">Nothing dictated yet</string>
+    <string name="history_not_transcribed">Not transcribed</string>
+    <string name="history_with_audio">%1$s, recording kept</string>
+    <string name="history_redoing">Redoing with Gemini…</string>
+    <string name="history_entry_title">Dictation</string>
+    <string name="history_redo">Redo with Gemini</string>
+    <string name="history_redo_subtitle">Transcribes the recording again with Transcribe 1 and replaces this text</string>
+    <string name="history_redo_no_key">Add a Gemini API key to redo dictations with Gemini.</string>
+    <string name="history_redo_no_audio">The recording is gone (kept for 7 days), so it cannot be redone.</string>
+    <string name="history_no_audio">The recording is no longer kept</string>
+    <string name="history_group_danger">Delete</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_clear_confirm_title">Clear the whole history?</string>
+    <string name="history_clear_footnote">Deletes every dictation and its recording from this phone. Settings and the model stay.</string>
+
+    <!-- Overlays -->
+    <string name="bubble_description">lyrebird mic</string>
+    <string name="caption_listening">Listening</string>
+    <string name="caption_finishing">Finishing</string>
+    <string name="caption_hint">Speak; the text shows up here.</string>
+    <string name="fallback_title">Not inserted</string>
+    <string name="fallback_body">This field did not take the text. It is saved in history. Tap a field and insert again, or copy it.</string>
+    <string name="menu_history">History</string>
+    <string name="menu_settings">Settings</string>
+    <string name="menu_turn_off">Turn off the floating mic</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_insert_again">Insert again</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_save">Save</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="toast_no_mic">Microphone permission missing: open lyrebird to allow it</string>
+    <string name="toast_mic_failed">Could not open the microphone</string>
+    <string name="toast_nothing_heard">Nothing heard</string>
+    <string name="toast_transcription_failed">Transcription failed, the recording is in history: %1$s</string>
+    <string name="toast_copied">Copied</string>
+    <string name="toast_tap_field_first">Tap a text field first</string>
+    <string name="toast_accessibility_off">Turn on lyrebird in Accessibility first</string>
+    <string name="error_no_api_key">No Gemini API key: add one in lyrebird</string>
+    <string name="error_model_not_downloaded">The offline model is not downloaded</string>
+    <string name="notification_channel">Floating mic</string>
+    <string name="notification_text">The mic shows above the keyboard while you type</string>
+    <string name="download_channel">Model downloads</string>
+    <string name="download_title">Downloading %1$s</string>
+    <string name="download_busy">A download is already running</string>
 </resources>

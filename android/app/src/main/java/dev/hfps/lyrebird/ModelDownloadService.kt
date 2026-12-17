@@ -58,7 +58,7 @@ class ModelDownloadService : Service() {
             return START_NOT_STICKY // already downloading this model
         }
         if (_progress.value.values.any { it.downloadProgress != null || it.extracting }) {
-            Toast.makeText(this, "Já tem um download em andamento", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.download_busy, Toast.LENGTH_SHORT).show()
             return START_NOT_STICKY // one at a time
         }
 
@@ -110,13 +110,13 @@ class ModelDownloadService : Service() {
     }
 
     private fun createNotificationChannel() {
-        val channel = NotificationChannel(CHANNEL_ID, "lyrebird model downloads", NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(CHANNEL_ID, getString(R.string.download_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     private fun buildNotification(model: ModelInfo, progress: Float): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Baixando ${model.displayName}")
+            .setContentTitle(getString(R.string.download_title, model.displayName))
             .setContentText("${(progress * 100).toInt()}%")
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
