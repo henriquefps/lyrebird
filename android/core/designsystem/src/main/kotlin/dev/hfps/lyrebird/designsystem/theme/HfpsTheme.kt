@@ -30,14 +30,13 @@ object HfpsTheme {
 
 /**
  * The app theme: the hfps tokens as a Material 3 `ColorScheme` plus [HfpsColors], Inter typography and hfps shapes.
- * Wrap every screen in it. Pass `mode.isDark()` from the user's [ThemeMode].
+ * Wrap every screen in it. Pass `mode.isDark()` from the user's [ThemeMode]; the app is [HfpsPalette.Violet], the
+ * overlays take the palette the user picked for them.
  */
 @Composable
-fun HfpsTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+fun HfpsTheme(darkTheme: Boolean, palette: HfpsPalette = HfpsPalette.Violet, content: @Composable () -> Unit) {
     val wideGamut = LocalConfiguration.current.isScreenWideColorGamut
-    val colors = remember(darkTheme, wideGamut) {
-        if (darkTheme) darkHfpsColors(wideGamut) else lightHfpsColors(wideGamut)
-    }
+    val colors = remember(darkTheme, palette, wideGamut) { hfpsColors(palette, darkTheme, wideGamut) }
     HfpsThemeContent(colors = colors, content = content)
 }
 
