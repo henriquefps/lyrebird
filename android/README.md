@@ -80,5 +80,9 @@ adb shell "run-as dev.hfps.lyrebird sh -c 'cat /data/local/tmp/test-input.wav > 
   close only after 2.5 s, and the edit watch tolerates 3 s without focus.
 - **Chrome and WebViews ignore `ACTION_CUT`** on a selection: undo there selects the dictation, checks it, and sets
   the exact expected text, only for fields that reported their whole text when the dictation went in.
+- **Hotwords need the model's `bpe.vocab`.** Downloads from older versions lack it: the app fetches just that file
+  (checked against its SHA-256) and runs without hotwords until it is there. With `modelingUnit = "bpe"` and no
+  vocabulary, sherpa-onnx logs "Errors found in config!" and returns no recognizer instead of throwing, and the next
+  call crashes natively, so `LocalTranscriptionEngine` checks the native handle and fails with a message.
 - **`uiautomator dump` disturbs the service's view of focus and the keyboard** while it runs; read logs instead when
   testing undo and learning.

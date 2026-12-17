@@ -134,6 +134,7 @@
     <string name="toast_accessibility_off">Ative o lyrebird em Acessibilidade primeiro</string>
     <string name="error_no_api_key">Sem chave da API do Gemini: adicione uma no lyrebird</string>
     <string name="error_model_not_downloaded">O modelo offline não está baixado</string>
+    <string name="error_model_invalid">Não deu para carregar o modelo offline. Baixe de novo em Transcrição.</string>
     <string name="notification_channel">Microfone flutuante</string>
     <string name="notification_text">O microfone aparece acima do teclado enquanto você digita</string>
     <string name="download_channel">Downloads de modelos</string>

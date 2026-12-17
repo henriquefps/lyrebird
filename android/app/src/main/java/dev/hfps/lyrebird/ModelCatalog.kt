@@ -20,6 +20,12 @@ data class ModelInfo(
     val tokensFile: String = "tokens.txt",
     val approxSizeMb: Int,
     val whisperLanguage: String? = null,
+    /**
+     * Where to fetch the model's `bpe.vocab` alone (hotwords need it) when an older download left it out, and its
+     * SHA-256: the file is handed to native code, so only the exact expected bytes are kept.
+     */
+    val bpeVocabUrl: String? = null,
+    val bpeVocabSha256: String? = null,
 ) {
     val requiredFiles: List<String> get() = listOfNotNull(encoderFile, decoderFile, joinerFile, tokensFile)
 }
@@ -36,6 +42,9 @@ object ModelCatalog {
         joinerFile = "joiner.int8.onnx",
         tokensFile = "tokens.txt",
         approxSizeMb = 640,
+        // The same file as in the archive above (checked byte for byte), published by the sherpa-onnx author.
+        bpeVocabUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/bpe.vocab",
+        bpeVocabSha256 = "41d5e71b3591642eff088151efd7acd4e750124cc0054c8ba9fa3245187a4804",
     )
 
     val WHISPER_TURBO_KO = ModelInfo(

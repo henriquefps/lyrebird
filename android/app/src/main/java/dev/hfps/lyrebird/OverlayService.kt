@@ -121,7 +121,10 @@ class OverlayService : Service() {
         LyrebirdAccessibilityService.correctionsListener = ::onCorrections
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         onKeyboard(LyrebirdAccessibilityService.instance?.keyboardTop)
-        Thread { HistoryStore.pruneAudio(this) }.start()
+        Thread {
+            HistoryStore.pruneAudio(this)
+            ModelDownloader.pruneStale(this)
+        }.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -363,6 +366,8 @@ class OverlayService : Service() {
                 mainHandler.post { if (dictation === d) captionText = shown }
             },
             onPhrase = { text -> mainHandler.post { if (dictation === d) commit(text) } },
+            // Said at once (the dictation goes on); at the end a toast says the recording is in history.
+            onError = { message -> mainHandler.post { Toast.makeText(this, message, Toast.LENGTH_LONG).show() } },
         )
         if (!audioRecorder.start { d.onAudio(it) }) {
             d.cancel()
