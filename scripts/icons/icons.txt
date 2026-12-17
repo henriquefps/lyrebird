@@ -48,6 +48,7 @@ keyboard
 arrow-clockwise
 power
 arrow-square-in
+download-simple
 check-circle
 warning-circle
 cpu

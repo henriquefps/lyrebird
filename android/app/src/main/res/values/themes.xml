@@ -1,3 +1,6 @@
 <resources>
-    <style name="Theme.Lyrebird" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Window behind the first Compose frame: the hfps background, so launch does not flash white in dark. -->
+    <style name="Theme.Lyrebird" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/hfps_background</item>
+    </style>
 </resources>
