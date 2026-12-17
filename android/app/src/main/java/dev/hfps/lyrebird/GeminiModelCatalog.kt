@@ -1,21 +1,13 @@
 package dev.hfps.lyrebird
 
-data class GeminiModelPreset(val id: String, val displayName: String)
-
-/**
- * Curated shortlist for the model picker's dropdown — not exhaustive, since
- * the picker's text field is always freely editable too (see
- * [EngineSettings.model]), so a new model Google ships later just gets
- * typed in without an app update.
- */
+/** The two Gemini speech models the app offers (both take custom vocabulary, neither takes a prompt). */
 object GeminiModelCatalog {
-    const val DEFAULT = "gemini-3.5-flash-lite"
+    /** Streaming, word by word while you speak. About US$0.38 per hour of audio. */
+    const val LIVE = "gemini-transcribe-live-1"
 
-    val PRESETS = listOf(
-        GeminiModelPreset("gemini-3.6-flash", "Gemini 3.6 Flash"),
-        GeminiModelPreset("gemini-3.5-flash", "Gemini 3.5 Flash"),
-        GeminiModelPreset("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
-        GeminiModelPreset("gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite"),
-        GeminiModelPreset("gemini-3-flash-preview", "Gemini 3 Flash (preview)"),
-    )
+    /** Batch, sent phrase by phrase at each pause. About US$0.19 per hour of audio. */
+    const val BATCH = "gemini-transcribe-1"
+
+    const val DEFAULT = LIVE
+    val ALL = listOf(LIVE, BATCH)
 }

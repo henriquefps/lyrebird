@@ -7,68 +7,60 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 /**
- * Sends the recording to the Gemini API instead of transcribing on-device —
- * the "replicate Gemini for Mac's dictation" path. Needs network and the
- * user's own API key (set in MainActivity); in exchange it gets Gemini's
- * disfluency cleanup — filler words and false starts stripped, mid-sentence
- * self-corrections resolved, punctuation restored — the same kind of
- * cleanup Gboard's Rambler and the Gemini Mac app do.
+ * Batch transcription with `gemini-transcribe-1` (Interactions API) in Smart mode: filler words and false starts
+ * removed, spoken self-corrections resolved, punctuation restored. Language is detected per phrase, so mixed
+ * Portuguese and English works without a hint. Used phrase by phrase while recording (when the Gemini model is
+ * Transcribe 1), as the fallback when a live session fails, and for "Redo with Gemini" in history.
  */
 class GeminiCloudEngine(private val context: Context) : TranscriptionEngine {
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .build()
 
     override val isReady: Boolean get() = EngineSettings.apiKey(context).isNotBlank()
 
     override fun load() {
-        check(isReady) { "no Gemini API key set — add one in the lyrebird app" }
+        check(isReady) { context.getString(R.string.error_no_api_key) }
     }
 
-    override fun transcribe(samples: FloatArray): String {
+    override fun transcribe(samples: FloatArray): String = transcribeWav(Wav.encode(samples))
+
+    fun transcribeWav(wav: ByteArray): String {
         val apiKey = EngineSettings.apiKey(context)
-        check(apiKey.isNotBlank()) { "no Gemini API key set — add one in the lyrebird app" }
+        check(apiKey.isNotBlank()) { context.getString(R.string.error_no_api_key) }
 
-        val audioBase64 = Base64.getEncoder().encodeToString(encodeWav(samples))
-
-        val requestJson = JSONObject().apply {
-            put("model", EngineSettings.model(context))
-            put(
+        val transcription = JSONObject().put("mode", "smart")
+        val vocabulary = EngineSettings.vocabulary(context)
+        if (vocabulary.isNotEmpty()) transcription.put("custom_vocabulary", JSONArray(vocabulary))
+        val body = JSONObject()
+            .put("model", GeminiModelCatalog.BATCH)
+            .put("store", false) // dictations are private; nothing to continue from later
+            .put(
                 "input",
-                JSONArray()
-                    .put(JSONObject().put("type", "text").put("text", TRANSCRIBE_PROMPT))
-                    .put(JSONObject().put("type", "audio").put("data", audioBase64).put("mime_type", "audio/wav")),
+                JSONArray().put(
+                    JSONObject().put("type", "audio").put("data", Base64.getEncoder().encodeToString(wav)).put("mime_type", "audio/wav"),
+                ),
             )
-        }
+            .put("generation_config", JSONObject().put("transcription_config", transcription))
 
         val request = Request.Builder()
             .url(ENDPOINT)
             .addHeader("x-goog-api-key", apiKey)
             .addHeader("Api-Revision", API_REVISION)
-            .post(requestJson.toString().toRequestBody("application/json".toMediaType()))
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
         client.newCall(request).execute().use { response ->
             val responseBody = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                error("Gemini API error ${response.code}: ${responseBody.take(200)}")
-            }
+            if (!response.isSuccessful) error("Gemini ${response.code}: ${responseBody.take(200)}")
             return extractText(responseBody).trim()
         }
     }
 
     override fun release() {}
 
-    /** Walks the Interactions API's `steps` array for the model's text
-     * output — there's no top-level "just give me the text" field. */
+    /** The text of the `model_output` step (the Interactions API has no top-level text field in REST). */
     private fun extractText(json: String): String {
         val steps = JSONObject(json).optJSONArray("steps") ?: return ""
         for (i in 0 until steps.length()) {
@@ -83,50 +75,14 @@ class GeminiCloudEngine(private val context: Context) : TranscriptionEngine {
         return ""
     }
 
-    /** Minimal 16-bit PCM mono WAV header around the raw samples — enough
-     * for the Gemini API's audio/wav input, no audio library needed since
-     * [AudioRecorder] already captures at this exact format. */
-    private fun encodeWav(samples: FloatArray): ByteArray {
-        val pcm = ByteArrayOutputStream(samples.size * 2)
-        for (s in samples) {
-            val clamped = (s * 32767f).toInt().coerceIn(-32768, 32767)
-            pcm.write(clamped and 0xFF)
-            pcm.write((clamped shr 8) and 0xFF)
-        }
-        val pcmBytes = pcm.toByteArray()
-        val sampleRate = TranscriptionEngine.SAMPLE_RATE
-        val byteRate = sampleRate * 2
-
-        val out = ByteArrayOutputStream(44 + pcmBytes.size)
-        fun writeStr(s: String) = out.write(s.toByteArray(Charsets.US_ASCII))
-        fun writeIntLE(v: Int) {
-            out.write(v and 0xFF); out.write((v shr 8) and 0xFF)
-            out.write((v shr 16) and 0xFF); out.write((v shr 24) and 0xFF)
-        }
-        fun writeShortLE(v: Int) {
-            out.write(v and 0xFF); out.write((v shr 8) and 0xFF)
-        }
-
-        writeStr("RIFF"); writeIntLE(36 + pcmBytes.size); writeStr("WAVE")
-        writeStr("fmt "); writeIntLE(16)
-        writeShortLE(1) // PCM
-        writeShortLE(1) // mono
-        writeIntLE(sampleRate)
-        writeIntLE(byteRate)
-        writeShortLE(2) // block align
-        writeShortLE(16) // bits per sample
-        writeStr("data"); writeIntLE(pcmBytes.size)
-        out.write(pcmBytes)
-        return out.toByteArray()
-    }
-
     companion object {
         private const val ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
         private const val API_REVISION = "2026-05-20"
-        private const val TRANSCRIBE_PROMPT =
-            "Transcribe this speech verbatim in its original language, but clean it up like a human editor: " +
-                "remove filler words and hesitations (um, uh, tipo, né), drop false starts and resolve " +
-                "mid-sentence self-corrections to keep only what the speaker meant, and fix punctuation and " +
-                "capitalization. Do not add content that wasn't said. Reply with only the final text, no preamble."
+
+        val client: OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .build()
     }
 }
