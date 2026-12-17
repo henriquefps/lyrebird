@@ -6,13 +6,19 @@ import android.content.Intent
 import android.os.Debug
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,21 +26,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.hfps.lyrebird.designsystem.components.DestructiveButton
 import dev.hfps.lyrebird.designsystem.components.GhostButton
 import dev.hfps.lyrebird.designsystem.components.HfpsBottomSheet
+import dev.hfps.lyrebird.designsystem.components.HfpsChip
 import dev.hfps.lyrebird.designsystem.components.HfpsChoiceRow
 import dev.hfps.lyrebird.designsystem.components.HfpsFootnote
 import dev.hfps.lyrebird.designsystem.components.HfpsGroup
@@ -49,10 +57,12 @@ import dev.hfps.lyrebird.designsystem.components.SecondaryButton
 import dev.hfps.lyrebird.designsystem.components.slider.HfpsSlider
 import dev.hfps.lyrebird.designsystem.components.slider.SliderSpec
 import dev.hfps.lyrebird.designsystem.icons.PhosphorRegular
+import dev.hfps.lyrebird.designsystem.theme.HfpsPalette
+import dev.hfps.lyrebird.designsystem.theme.HfpsTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 /** "Just now" under a minute (DateUtils would say "0 minutes ago"), then "3 minutes ago", "yesterday"... */
 private fun relativeTime(context: android.content.Context, t: Long): String =
@@ -76,11 +86,7 @@ fun EngineScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
     var selectedModel by remember { mutableStateOf(SelectedModel.get(context).id) }
     var geminiModel by remember { mutableStateOf(EngineSettings.model(context)) }
     var hasKey by remember { mutableStateOf(false) }
-    var terms by remember { mutableStateOf(0) }
-    OnResume {
-        hasKey = EngineSettings.apiKey(context).isNotBlank()
-        terms = EngineSettings.vocabulary(context).size
-    }
+    OnResume { hasKey = EngineSettings.apiKey(context).isNotBlank() }
     val downloads by ModelDownloadService.progress.collectAsState()
 
     Page(R.string.screen_engine, R.string.engine_intro, onBack) {
@@ -162,13 +168,6 @@ fun EngineScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
                     mark = RowMark.Screen,
                     onClick = { open(Screen.API_KEY) },
                 )
-                HfpsListRow(
-                    stringResource(R.string.screen_vocabulary),
-                    icon = PhosphorRegular.ListBullets,
-                    value = pluralStringResource(R.plurals.vocabulary_terms, terms, terms),
-                    mark = RowMark.Screen,
-                    onClick = { open(Screen.VOCABULARY) },
-                )
             }
         }
     }
@@ -210,42 +209,14 @@ fun ApiKeyScreen(onBack: () -> Unit) {
     }
 }
 
-@Composable
-fun VocabularyScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val saved = remember { EngineSettings.vocabularyText(context) }
-    var field by remember { mutableStateOf(saved) }
-    val count = EngineSettings.parseVocabulary(field).size
-    Page(R.string.screen_vocabulary, R.string.vocabulary_intro, onBack) {
-        Spacer(Modifier.padding(top = 16.dp))
-        OutlinedTextField(
-            value = field,
-            onValueChange = { field = it },
-            label = { Text(stringResource(R.string.vocabulary_field)) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp),
-        )
-        HfpsFootnote(stringResource(R.string.vocabulary_footnote, count, EngineSettings.MAX_VOCABULARY))
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            Spacer(Modifier.weight(1f))
-            PrimaryButton(stringResource(R.string.action_save), {
-                EngineSettings.setVocabulary(context, field)
-                onBack()
-            }, enabled = field != saved)
-        }
-    }
-}
-
 // MARK: - Bubble
 
 @Composable
-fun BubbleScreen(onBack: () -> Unit) {
+fun BubbleScreen(onBack: () -> Unit, open: (Screen) -> Unit) {
     val context = LocalContext.current
     val res = LocalResources.current
     var silence by remember { mutableFloatStateOf(BubbleSettings.silenceMs(context) / 1000f) }
-    var idle by remember { mutableFloatStateOf(BubbleSettings.idleOpacity(context)) }
-    var unloaded by remember { mutableFloatStateOf(BubbleSettings.unloadedOpacity(context)) }
     val seconds = SliderSpec(min = 1f, max = 6f, neutral = 2f, step = 0.5f, fineStep = 0.1f, bipolar = false)
-    val percent = SliderSpec(min = 0.1f, max = 1f, neutral = 0.9f, step = 0.05f, fineStep = 0.01f, bipolar = false)
     Page(R.string.screen_bubble, R.string.bubble_intro, onBack) {
         HfpsGroup(title = stringResource(R.string.bubble_group_listening), footnote = stringResource(R.string.bubble_silence_footnote)) {
             HfpsSlider(
@@ -258,6 +229,43 @@ fun BubbleScreen(onBack: () -> Unit) {
                 onValueChangeFinished = { BubbleSettings.setSilenceMs(context, (silence * 1000).roundToInt()) },
                 modifier = Modifier.padding(horizontal = 15.dp),
             )
+        }
+        HfpsGroup {
+            HfpsListRow(
+                stringResource(R.string.screen_appearance),
+                subtitle = stringResource(R.string.appearance_row_subtitle),
+                icon = PhosphorRegular.Palette,
+                mark = RowMark.Screen,
+                onClick = { open(Screen.APPEARANCE) },
+            )
+        }
+        HfpsGroup(title = stringResource(R.string.bubble_group_gestures), footnote = stringResource(R.string.gestures_footnote)) {
+            HfpsListRow(stringResource(R.string.gesture_tap), value = stringResource(R.string.gesture_tap_value))
+            HfpsListRow(stringResource(R.string.gesture_drag), value = stringResource(R.string.gesture_drag_value))
+            HfpsListRow(stringResource(R.string.gesture_long_press), value = stringResource(R.string.gesture_long_press_value))
+        }
+    }
+}
+
+/**
+ * How the overlays look: palette (only the bubble, caption and cards; the app stays violet), bubble size and side,
+ * resting opacity. The preview on top is the real overlay components in the chosen palette, light or dark as the
+ * system is.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AppearanceScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val res = LocalResources.current
+    var palette by remember { mutableStateOf(BubbleSettings.palette(context)) }
+    var size by remember { mutableIntStateOf(BubbleSettings.sizeDp(context)) }
+    var right by remember { mutableStateOf(BubbleSettings.onRight(context)) }
+    var idle by remember { mutableFloatStateOf(BubbleSettings.idleOpacity(context)) }
+    var unloaded by remember { mutableFloatStateOf(BubbleSettings.unloadedOpacity(context)) }
+    val percent = SliderSpec(min = 0.1f, max = 1f, neutral = 0.9f, step = 0.05f, fineStep = 0.01f, bipolar = false)
+    Page(R.string.screen_appearance, R.string.appearance_intro, onBack) {
+        HfpsGroup(title = stringResource(R.string.appearance_group_preview)) {
+            OverlayPreview(palette, size, right, idle)
         }
         HfpsGroup(title = stringResource(R.string.bubble_group_opacity), footnote = stringResource(R.string.bubble_opacity_footnote)) {
             HfpsSlider(
@@ -281,10 +289,67 @@ fun BubbleScreen(onBack: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 15.dp),
             )
         }
-        HfpsGroup(title = stringResource(R.string.bubble_group_gestures)) {
-            HfpsListRow(stringResource(R.string.gesture_tap), value = stringResource(R.string.gesture_tap_value))
-            HfpsListRow(stringResource(R.string.gesture_drag), value = stringResource(R.string.gesture_drag_value))
-            HfpsListRow(stringResource(R.string.gesture_long_press), value = stringResource(R.string.gesture_long_press_value))
+        HfpsGroup(title = stringResource(R.string.appearance_group_palette), footnote = stringResource(R.string.appearance_palette_footnote)) {
+            ChipRow {
+                HfpsPalette.entries.forEach { p ->
+                    HfpsChip(stringResource(paletteName(p)), selected = p == palette, onClick = { palette = p; BubbleSettings.setPalette(context, p) })
+                }
+            }
+        }
+        HfpsGroup(title = stringResource(R.string.appearance_group_bubble), footnote = stringResource(R.string.appearance_bubble_footnote)) {
+            ChipRow {
+                BubbleSettings.SIZES_DP.zip(listOf(R.string.size_small, R.string.size_medium, R.string.size_large)).forEach { (dp, label) ->
+                    HfpsChip(stringResource(label), selected = dp == size, onClick = { size = dp; BubbleSettings.setSizeDp(context, dp) })
+                }
+            }
+            ChipRow {
+                HfpsChip(stringResource(R.string.side_left), selected = !right, onClick = { right = false; BubbleSettings.setRight(context, false) })
+                HfpsChip(stringResource(R.string.side_right), selected = right, onClick = { right = true; BubbleSettings.setRight(context, true) })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipRow(content: @Composable () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        content()
+    }
+}
+
+private fun paletteName(p: HfpsPalette) = when (p) {
+    HfpsPalette.Blue -> R.string.palette_blue
+    HfpsPalette.Olive -> R.string.palette_olive
+    HfpsPalette.Violet -> R.string.palette_violet
+    HfpsPalette.Rose -> R.string.palette_rose
+    HfpsPalette.Graphite -> R.string.palette_graphite
+}
+
+/**
+ * The overlays as they look while dictating: the caption above the bubble, Undo after a phrase went in, the
+ * bubble recording and, at the edge, at rest (with its resting opacity).
+ */
+@Composable
+private fun OverlayPreview(palette: HfpsPalette, sizeDp: Int, right: Boolean, idleOpacity: Float) {
+    HfpsTheme(darkTheme = isSystemInDarkTheme(), palette = palette) {
+        Column(
+            Modifier.fillMaxWidth().background(HfpsTheme.colors.background).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LiveCaption(stringResource(R.string.preview_caption), finishing = false, onNewLine = {}, onCancel = {})
+            Row(
+                Modifier.align(if (right) Alignment.End else Alignment.Start),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val items = listOf<@Composable () -> Unit>(
+                    { UndoPill {} },
+                    { BubbleDisc(BubbleLook.RECORDING, sizeDp.dp) },
+                    { BubbleDisc(BubbleLook.READY, sizeDp.dp, Modifier.alpha(idleOpacity)) },
+                )
+                (if (right) items else items.reversed()).forEach { it() }
+            }
         }
     }
 }
@@ -371,6 +436,7 @@ fun HistoryScreen(onBack: () -> Unit) {
                     entry.text.ifEmpty { stringResource(R.string.history_not_transcribed) }.let { if (it.length > 280) it.take(280) + "…" else it },
                     subtitle = when {
                         redoing == entry.timestampMs -> stringResource(R.string.history_redoing)
+                        entry.shared -> stringResource(R.string.history_shared, time)
                         HistoryStore.audioFile(context, entry) != null -> stringResource(R.string.history_with_audio, time)
                         else -> time
                     },
@@ -426,6 +492,126 @@ fun HistoryScreen(onBack: () -> Unit) {
                     confirmClear = false
                 })
             }
+        }
+    }
+}
+
+// MARK: - Dictionary
+
+private sealed interface DictionaryEdit {
+    data class Rule(val original: Replacement?) : DictionaryEdit
+    data class Word(val original: String?) : DictionaryEdit
+}
+
+/**
+ * Replacements ("heard → write", for every engine, learned or added) and the user's words (Gemini vocabulary,
+ * Parakeet hotwords). Tap a row to edit or delete it; the last row of each group adds one.
+ */
+@Composable
+fun DictionaryScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var data by remember { mutableStateOf(Dictionary.get(context)) }
+    var editing by remember { mutableStateOf<DictionaryEdit?>(null) }
+    val update: (DictionaryData) -> Unit = { Dictionary.save(context, it); data = Dictionary.get(context) }
+
+    Page(R.string.screen_dictionary, R.string.dictionary_intro, onBack) {
+        HfpsGroup(title = stringResource(R.string.dictionary_group_replacements), footnote = stringResource(R.string.dictionary_replacements_footnote)) {
+            data.replacements.forEach { r ->
+                HfpsListRow(
+                    stringResource(R.string.replacement_value, r.heard, r.write),
+                    subtitle = stringResource(
+                        when {
+                            !r.learned -> R.string.replacement_manual
+                            r.active -> R.string.replacement_learned
+                            else -> R.string.replacement_pending
+                        },
+                    ),
+                    onClick = { editing = DictionaryEdit.Rule(r) },
+                )
+            }
+            HfpsListRow(stringResource(R.string.dictionary_add_replacement), icon = PhosphorRegular.Plus, tone = RowTone.Action, onClick = { editing = DictionaryEdit.Rule(null) })
+        }
+        HfpsGroup(title = stringResource(R.string.dictionary_group_words), footnote = stringResource(R.string.dictionary_words_footnote, Dictionary.MAX_WORDS)) {
+            data.words.forEach { w -> HfpsListRow(w, onClick = { editing = DictionaryEdit.Word(w) }) }
+            HfpsListRow(stringResource(R.string.dictionary_add_word), icon = PhosphorRegular.Plus, tone = RowTone.Action, onClick = { editing = DictionaryEdit.Word(null) })
+        }
+    }
+
+    when (val e = editing) {
+        is DictionaryEdit.Rule -> RuleSheet(
+            e.original,
+            onDismiss = { editing = null },
+            onSave = { heard, write ->
+                val others = data.replacements.filter { it !== e.original && !sameKey(it.heard, heard) }
+                update(data.copy(replacements = others + Replacement(heard.trim(), write.trim())))
+                editing = null
+            },
+            onDelete = { update(data.copy(replacements = data.replacements.filter { it !== e.original })); editing = null },
+        )
+        is DictionaryEdit.Word -> WordSheet(
+            e.original,
+            onDismiss = { editing = null },
+            onSave = { text ->
+                val words = if (e.original == null) data.words + text.lines() else data.words.map { if (it == e.original) text.trim() else it }
+                update(data.copy(words = words))
+                editing = null
+            },
+            onDelete = { update(data.copy(words = data.words.filter { it != e.original })); editing = null },
+        )
+        null -> {}
+    }
+}
+
+/** Add or edit a replacement. Saving makes it the user's own (it applies at once, learned or not). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun RuleSheet(original: Replacement?, onDismiss: () -> Unit, onSave: (String, String) -> Unit, onDelete: () -> Unit) {
+    var heard by remember { mutableStateOf(original?.heard.orEmpty()) }
+    var write by remember { mutableStateOf(original?.write.orEmpty()) }
+    HfpsBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(if (original == null) R.string.dictionary_add_replacement else R.string.replacement_edit_title),
+        subtitle = stringResource(R.string.replacement_sheet_subtitle),
+    ) {
+        OutlinedTextField(heard, { heard = it }, label = { Text(stringResource(R.string.replacement_heard)) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        OutlinedTextField(write, { write = it }, label = { Text(stringResource(R.string.replacement_write)) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        if (original != null) {
+            HfpsGroup {
+                HfpsListRow(stringResource(R.string.action_delete), icon = PhosphorRegular.Trash, tone = RowTone.Danger, onClick = onDelete)
+            }
+        }
+        HfpsSheetActions {
+            SecondaryButton(stringResource(R.string.action_cancel), onDismiss)
+            PrimaryButton(stringResource(R.string.action_save), { onSave(heard, write) }, enabled = heard.isNotBlank() && write.isNotBlank())
+        }
+    }
+}
+
+/** Add words (one per line) or edit one. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun WordSheet(original: String?, onDismiss: () -> Unit, onSave: (String) -> Unit, onDelete: () -> Unit) {
+    var text by remember { mutableStateOf(original.orEmpty()) }
+    HfpsBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(if (original == null) R.string.dictionary_add_word else R.string.word_edit_title),
+        subtitle = stringResource(if (original == null) R.string.word_add_subtitle else R.string.word_edit_subtitle),
+    ) {
+        OutlinedTextField(
+            text,
+            { text = it },
+            label = { Text(stringResource(R.string.word_field)) },
+            singleLine = original != null,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = if (original == null) 120.dp else 0.dp),
+        )
+        if (original != null) {
+            HfpsGroup {
+                HfpsListRow(stringResource(R.string.action_delete), icon = PhosphorRegular.Trash, tone = RowTone.Danger, onClick = onDelete)
+            }
+        }
+        HfpsSheetActions {
+            SecondaryButton(stringResource(R.string.action_cancel), onDismiss)
+            PrimaryButton(stringResource(R.string.action_save), { onSave(text) }, enabled = text.isNotBlank())
         }
     }
 }
