@@ -16,6 +16,7 @@ object BubbleSettings {
     private const val KEY_ABOVE_KEYBOARD = "bubble_above_keyboard_px"
     private const val KEY_PALETTE = "overlay_palette"
     private const val KEY_SIZE_DP = "bubble_size_dp"
+    private const val KEY_KEYBOARD_RETURNS = "keyboard_returns"
 
     /** Bubble diameters offered (small, medium, large), in dp. */
     val SIZES_DP = listOf(44, 52, 60)
@@ -55,4 +56,8 @@ object BubbleSettings {
 
     fun sizeDp(context: Context): Int = prefs(context).getInt(KEY_SIZE_DP, DEFAULT_SIZE_DP).takeIf { it in SIZES_DP } ?: DEFAULT_SIZE_DP
     fun setSizeDp(context: Context, dp: Int) = prefs(context).edit().putInt(KEY_SIZE_DP, dp).apply()
+
+    /** The lyrebird keyboard switches back to the previous keyboard when a dictation is stopped. */
+    fun keyboardReturns(context: Context): Boolean = prefs(context).getBoolean(KEY_KEYBOARD_RETURNS, true)
+    fun setKeyboardReturns(context: Context, value: Boolean) = prefs(context).edit().putBoolean(KEY_KEYBOARD_RETURNS, value).apply()
 }

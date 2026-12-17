@@ -13,7 +13,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Owns the sherpa-onnx OfflineRecognizer for the selected model ([SelectedModel]). [OverlayService] loads it
+ * Owns the sherpa-onnx OfflineRecognizer for the selected model ([SelectedModel]). [DictationCore] loads it
  * when the keyboard opens and releases it after a couple of idle minutes; shared audio uses the same instance
  * ([shared]), so the model is never in memory twice. Every method is synchronized: a preload, a phrase being
  * transcribed and an idle unload can come from different threads.

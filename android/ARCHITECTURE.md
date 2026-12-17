@@ -8,7 +8,10 @@ What talks to what. See the [top-level README](../README.md) for what the app do
 | File | Responsibility |
 |---|---|
 | `MainActivity.kt`, `Screens.kt` | The app: home (floating mic switch, permissions, settings list) and one screen per setting (transcription, Gemini key, mic and silence, appearance, dictionary, memory, history). hfps grouped pages from `:core:designsystem`. |
-| `OverlayService.kt` | Foreground service (type `microphone`) that owns the overlays: the bubble, the live caption, Undo, the learn prompt, the fallback card and the long-press menu. Shows the bubble only while the keyboard is open (not over lyrebird's own screens); loads and releases the offline model; inserts phrase by phrase, one at a time. |
+| `DictationCore.kt` | The dictation both ways share: one engine (the offline model is loaded once, preloaded when either keyboard opens and released 2 minutes after), one recording at a time, the dictionary applied, every phrase saved to history before its UI inserts it, the recording attached at the end, screen-off stop, learning counts. The UI that started a dictation is its `Client`. |
+| `OverlayService.kt` | Foreground service (type `microphone`) that owns the overlays: the bubble, the live caption, Undo, the learn prompt, the fallback card and the long-press menu. Shows the bubble only while a keyboard other than lyrebird's is open (not over lyrebird's own screens); inserts phrase by phrase, one at a time, through the accessibility service. |
+| `LyrebirdIme.kt`, `KeyboardPanel.kt` | The voice keyboard (`InputMethodService`, `imeSubtypeMode="voice"`, `res/xml/method.xml`): composing text while a phrase is heard, `commitText` at each pause, Undo by `deleteSurroundingText` when the text before the cursor is still the phrase, New line, backspace with repeat, space, back to the previous keyboard. The panel is Compose, in the overlays' palette. |
+| `EditWatch.kt` | The keyboard's learning: the dictated span and the text around it, read through the input connection at each insertion and whenever the keyboard looks at the field again; `correctionsBetween` when it ends. |
 | `Overlays.kt` | The Compose overlays (bubble disc, caption, Undo, learn prompt, fallback card, menu) in the palette chosen for them, and the lifecycle owner a `ComposeView` needs outside an Activity. |
 | `LyrebirdAccessibilityService.kt` | Reports where the keyboard is (`TYPE_INPUT_METHOD` window) and inserts text: clipboard + `ACTION_PASTE` at the field's cursor, `ACTION_SET_TEXT` only as a checked fallback. Remembers the last insertion to undo it exactly, and watches its field for corrections. |
 | `Dictionary.kt` | Replacements and the user's words (JSON file), `applyReplacements` and `correctionsBetween` (the word diff that learns). |
@@ -28,7 +31,7 @@ What talks to what. See the [top-level README](../README.md) for what the app do
 sequenceDiagram
     participant U as User
     participant AS as AccessibilityService
-    participant OS as OverlayService
+    participant OS as OverlayService + DictationCore
     participant D as Dictation
     participant E as Engine / Live session
     participant H as HistoryStore
@@ -53,7 +56,25 @@ sequenceDiagram
     AS-->>OS: corrections made in the dictated span (word diff) → ask once, or apply after two
 ```
 
-## Insertion
+## The keyboard
+
+- Insertion goes through the `InputConnection`, so it needs no clipboard or accessibility. The caption is the
+  composing text (with the spaces it will have); at the pause it is cleared and the phrase committed in one batch
+  edit, with `spaceAround` deciding the spaces from the characters around the cursor (the same rule as the bubble).
+- Each phrase is pushed on an Undo stack kept by the process (switching keyboards unbinds the service, and coming
+  back to the field should still undo). Undo removes the last one only if `getTextBeforeCursor` is exactly it.
+- A dictation belongs to the editor it started in (a counter bumped on every non-restart `onStartInput`): a phrase
+  that arrives after focus moved, or after the keyboard was switched away, goes to the clipboard with a toast
+  instead of into another field. Undo and learning key the field by package, id, name, input type and hint, and
+  check the text anyway.
+- Learning reads the whole field (text before + selection + after, up to 10,000 characters each side) at each
+  insertion and on `onUpdateSelection`. Edits made with the other keyboard are seen when the user switches back
+  to lyrebird in the same field within 90 s; the prompt shows in the panel then. Fields with
+  `IME_FLAG_NO_PERSONALIZED_LEARNING` are not learned from.
+- The current input method may record audio while it is shown (Android's audio policy treats it like the app in
+  front), so the keyboard needs no foreground service of its own.
+
+## Insertion (floating mic)
 
 `ACTION_SET_TEXT` replaces the whole field, and many fields (WebViews, Flutter, Compose, chat apps) report their
 text partially or not at all, so building "old text + dictation" from `node.text` lost what was there. lyrebird

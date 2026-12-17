@@ -57,3 +57,5 @@ key-return
 book-open-text
 file-audio
 palette
+backspace
+lock

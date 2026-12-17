@@ -40,6 +40,7 @@ class Dictation(
     private var committed = 0 // live: how much of [finals] is inserted
 
     @Volatile private var samplesSeen = 0L
+    private val recent = FloatArray(RECENT_SAMPLES) // the last seconds heard (ring, by sample position), for the pre-roll
     @Volatile var incomplete = false // a phrase could not be transcribed (the recording is kept in history)
         private set
     @Volatile private var liveDropped = false
@@ -52,6 +53,7 @@ class Dictation(
         live?.sendAudio(chunk)
         if (live != null) synchronized(lock) { audio.add(chunk) }
         synchronized(vad) {
+            chunk.forEachIndexed { i, x -> recent[((samplesSeen + i) % RECENT_SAMPLES).toInt()] = x }
             vad.acceptWaveform(chunk)
             samplesSeen += chunk.size
             if (vad.isSpeechDetected()) {
@@ -162,7 +164,12 @@ class Dictation(
         while (!vad.empty()) {
             val segment = vad.front()
             vad.pop()
-            if (live == null) worker.execute { transcribePhrase(segment.start.toLong(), segment.samples) }
+            if (live == null) {
+                val start = segment.start.toLong()
+                val from = maxOf(start - PRE_ROLL_SAMPLES, samplesSeen - RECENT_SAMPLES, 0L)
+                val preRoll = FloatArray((start - from).toInt()) { recent[((from + it) % RECENT_SAMPLES).toInt()] }
+                worker.execute { transcribePhrase(start, preRoll + segment.samples) }
+            }
         }
     }
 
@@ -197,6 +204,13 @@ class Dictation(
         private const val PHRASE_PAUSE_S = 0.5f
         private const val MAX_PHRASE_S = 20f
         private const val LIVE_FINAL_WAIT_MS = 2000
+
+        /**
+         * Silero reports speech about 0.35 s after it starts when it follows a pause, which cut the first word of
+         * every phrase after one ("Send it to the team" came out "to the team"). Phrases get this much audio before.
+         */
+        const val PRE_ROLL_SAMPLES = TranscriptionEngine.SAMPLE_RATE * 3 / 10
+        private const val RECENT_SAMPLES = TranscriptionEngine.SAMPLE_RATE * (MAX_PHRASE_S.toInt() + 2)
     }
 }
 
@@ -234,4 +248,11 @@ fun breakAtChars(text: String, positions: List<Int>): String {
         if (space == null) sb.append(breaks) else sb.replace(space, space + 1, breaks)
     }
     return sb.toString()
+}
+
+/** [text] with the space a typist would add between it and the characters [before] and [after] the cursor. */
+fun spaceAround(before: Char?, after: Char?, text: String): String {
+    val lead = if (before != null && !before.isWhitespace() && !text.startsWith("\n")) " " else ""
+    val trail = if (after != null && !after.isWhitespace() && after !in ".,;:!?)" && !text.endsWith("\n")) " " else ""
+    return lead + text + trail
 }

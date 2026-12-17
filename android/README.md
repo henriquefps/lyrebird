@@ -14,6 +14,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Permissions, in order
 
+The voice keyboard needs only the microphone and to be turned on in the system's keyboard list. The floating mic
+needs all three:
+
 The home screen links to each Settings screen and re-checks every time you come back.
 
 1. **Microphone**: a normal runtime permission, used only while the mic is recording.
@@ -84,5 +87,15 @@ adb shell "run-as dev.hfps.lyrebird sh -c 'cat /data/local/tmp/test-input.wav > 
   (checked against its SHA-256) and runs without hotwords until it is there. With `modelingUnit = "bpe"` and no
   vocabulary, sherpa-onnx logs "Errors found in config!" and returns no recognizer instead of throwing, and the next
   call crashes natively, so `LocalTranscriptionEngine` checks the native handle and fails with a message.
+- **Silero reports speech about 0.35 s late after a pause**, which cut the first word of every phrase after one.
+  Phrases (and shared-audio parts) get 0.3 s of the audio before them (`Dictation.PRE_ROLL_SAMPLES`).
+- **Chromium commits a whitespace-only composition** instead of replacing it: the keyboard shows no composing
+  text until the caption has words (a New line pressed first waits in the caption).
+- **Under the keyboard, Android draws its own back and switcher buttons** (gesture navigation included): the panel
+  pads by `WindowInsets.systemBars`, not `navigationBars` (half the height), and sets light navigation bar
+  appearance in light mode so the buttons stay visible.
+- **Gboard's long press on space opens the keyboard list only with two or more Gboard languages**; with one it
+  types spaces. The button under the keyboard always works.
+- **`adb shell ime set` leaves no previous keyboard**: "back" falls back to the next one in the list.
 - **`uiautomator dump` disturbs the service's view of focus and the keyboard** while it runs; read logs instead when
   testing undo and learning.

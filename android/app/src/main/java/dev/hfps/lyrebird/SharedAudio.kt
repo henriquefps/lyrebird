@@ -3,6 +3,7 @@ package dev.hfps.lyrebird
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.k2fsa.sherpa.onnx.SpeechSegment
 import java.io.File
 import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,7 +78,7 @@ object SharedAudio {
             .onFailure { fail(id, it) }
         // The overlay keeps the model while the keyboard is open; otherwise do not hold ~680 MB for nothing.
         val more = _items.value.any { it.status == SharedItem.Status.WAITING }
-        if (!more && !OverlayService.keyboardOpen) LocalTranscriptionEngine.shared(context).release()
+        if (!more && !OverlayService.keyboardOpen && !LyrebirdIme.shown) LocalTranscriptionEngine.shared(context).release()
     }
 
     /** Speech only, cut at pauses (parts of at most 20 s), as dictation does phrase by phrase. */
@@ -89,16 +90,20 @@ object SharedAudio {
             while (i < samples.size) {
                 val end = minOf(i + AudioRecorder.CHUNK_SAMPLES, samples.size)
                 vad.acceptWaveform(samples.copyOfRange(i, end))
-                while (!vad.empty()) { parts.add(vad.front().samples); vad.pop() }
+                while (!vad.empty()) { parts.add(withPreRoll(samples, vad.front())); vad.pop() }
                 i = end
             }
             vad.flush()
-            while (!vad.empty()) { parts.add(vad.front().samples); vad.pop() }
+            while (!vad.empty()) { parts.add(withPreRoll(samples, vad.front())); vad.pop() }
         } finally {
             vad.release()
         }
         return parts
     }
+
+    /** The part with [Dictation.PRE_ROLL_SAMPLES] of the audio before it, where its first word starts. */
+    private fun withPreRoll(samples: FloatArray, segment: SpeechSegment): FloatArray =
+        samples.copyOfRange(maxOf(0, segment.start - Dictation.PRE_ROLL_SAMPLES), segment.start) + segment.samples
 
     private fun fail(id: Long, e: Throwable?) =
         set(id) { it.copy(status = SharedItem.Status.FAILED, error = e?.message ?: e?.javaClass?.simpleName) }

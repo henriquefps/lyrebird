@@ -46,6 +46,20 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- The voice keyboard, beside the user's own (switched to from the system button or Gboard's space bar). -->
+        <service
+            android:name=".LyrebirdIme"
+            android:exported="true"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
         <service
             android:name=".ModelDownloadService"
             android:exported="false"

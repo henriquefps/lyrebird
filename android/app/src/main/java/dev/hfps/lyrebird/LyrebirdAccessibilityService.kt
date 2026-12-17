@@ -82,8 +82,8 @@ class LyrebirdAccessibilityService : AccessibilityService() {
 
     private fun checkKeyboard() {
         val ime = runCatching { windows }.getOrNull()?.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-        // Not over lyrebird's own screens: there the mic would cover the sheets' buttons.
-        val top = ime?.takeIf { !appInFront }?.let { w -> Rect().also { w.getBoundsInScreen(it) }.top }
+        // Not over lyrebird's own screens (the mic would cover the sheets' buttons) nor over its own keyboard.
+        val top = ime?.takeIf { !appInFront && !LyrebirdIme.shown }?.let { w -> Rect().also { w.getBoundsInScreen(it) }.top }
         if (top != keyboardTop) {
             if (keyboardTop == null) rootInActiveWindow // wakes a WebView's accessibility tree before it is needed
             keyboardTop = top
@@ -316,11 +316,7 @@ class LyrebirdAccessibilityService : AccessibilityService() {
         val existing = fieldText(node)
         val start = node.textSelectionStart.takeIf { it in 0..existing.length } ?: return text
         val end = node.textSelectionEnd.takeIf { it in start..existing.length } ?: start
-        val before = existing.getOrNull(start - 1)
-        val after = existing.getOrNull(end)
-        val lead = if (before != null && !before.isWhitespace() && !text.startsWith("\n")) " " else ""
-        val trail = if (after != null && !after.isWhitespace() && after !in ".,;:!?)" && !text.endsWith("\n")) " " else ""
-        return lead + text + trail
+        return spaceAround(existing.getOrNull(start - 1), existing.getOrNull(end), text)
     }
 
     private fun landed(node: AccessibilityNodeInfo, text: String): Boolean {

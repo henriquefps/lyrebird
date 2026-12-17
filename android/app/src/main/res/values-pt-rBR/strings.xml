@@ -212,4 +212,40 @@
     <string name="shared_no_speech">Nenhuma fala encontrada</string>
     <string name="history_shared">%1$s, de áudio compartilhado</string>
     <string name="toast_incomplete">Parte do ditado não foi transcrita; a gravação está no histórico</string>
+
+    <!-- Teclado -->
+    <string name="ime_name">Digitação por voz lyrebird</string>
+    <string name="ime_subtype_pt">Voz, português (Brasil)</string>
+    <string name="ime_subtype_en">Voz, inglês</string>
+    <string name="keyboard_status_ready">Toque no microfone para ditar</string>
+    <string name="keyboard_status_password">Campo de senha</string>
+    <string name="keyboard_password_notice">O lyrebird não dita em campos de senha. Volte ao teclado para digitá-la.</string>
+    <string name="keyboard_dictate">Ditar</string>
+    <string name="keyboard_stop">Parar de ditar</string>
+    <string name="keyboard_space">Espaço</string>
+    <string name="keyboard_backspace">Apagar</string>
+    <string name="keyboard_switch_back">Voltar ao teclado anterior</string>
+    <string name="toast_busy">Outro ditado está terminando</string>
+    <string name="toast_keyboard_not_inserted">O campo mudou antes da última frase entrar: ela está no histórico e foi copiada</string>
+    <string name="home_group_keyboard">Teclado</string>
+    <string name="screen_keyboard">Teclado lyrebird</string>
+    <string name="keyboard_row_subtitle">Troque para ele no seu teclado para ditar, e volte</string>
+    <string name="keyboard_on">Ativado</string>
+    <string name="keyboard_off">Desativado</string>
+    <string name="keyboard_intro">Uma segunda forma de ditar: o lyrebird como teclado de voz ao lado do que você usa para digitar. O microfone flutuante continua como antes; use qualquer um.</string>
+    <string name="keyboard_group_setup">Configuração</string>
+    <string name="keyboard_enable">Ativar o teclado lyrebird</string>
+    <string name="keyboard_enable_subtitle">Na lista de teclados do sistema. O Android avisa que um teclado pode ler o que você digita: o lyrebird só lê o campo para desfazer e aprender, e não guarda nada.</string>
+    <string name="keyboard_pick">Escolher o teclado agora</string>
+    <string name="keyboard_pick_subtitle">Abre o seletor de teclados do sistema</string>
+    <string name="keyboard_group_switch">Como trocar</string>
+    <string name="keyboard_switch_nav">Botão de teclado na barra de navegação</string>
+    <string name="keyboard_switch_gboard">Toque longo na barra de espaço do Gboard</string>
+    <string name="keyboard_switch_footnote">A tecla de microfone do Gboard sempre abre a digitação por voz do Google; ela não passa para o lyrebird. Para voltar, use a tecla de teclado no canto superior direito do painel do lyrebird.</string>
+    <string name="keyboard_group_behaviour">Ao parar</string>
+    <string name="keyboard_returns">Voltar ao teclado anterior</string>
+    <string name="keyboard_returns_subtitle">Depois que a última frase entra, para você continuar digitando</string>
+    <string name="keyboard_footnote">Mesmo mecanismo, dicionário, histórico e duração da pausa do microfone flutuante. Cada pausa confirma a frase; o microfone segue ouvindo até você tocar nele, trocar de teclado, sair do campo ou a tela apagar.</string>
+    <string name="keyboard_switch_nav_subtitle">O botão do próprio Android sob o teclado troca de teclado. Nos Samsung, ative em Configurações › Gerenciamento geral › Lista de teclados e padrão.</string>
+    <string name="keyboard_switch_gboard_subtitle">Mostra a lista de teclados do Gboard quando ele tem dois ou mais idiomas.</string>
 </resources>
