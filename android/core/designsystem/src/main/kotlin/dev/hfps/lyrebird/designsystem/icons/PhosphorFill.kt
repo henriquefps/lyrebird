@@ -339,6 +339,14 @@ object PhosphorFill {
             )
         }.build()
     }
+    val DownloadSimple: ImageVector by lazy {
+        ImageVector.Builder("FillDownloadSimple", 24.dp, 24.dp, 256f, 256f).apply {
+            addPath(
+                PathParser().parsePathString("M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40A8,8,0,0,0,168,96H136V32a8,8,0,0,0-16,0V96H88a8,8,0,0,0-5.66,13.66Z").toNodes(),
+                fill = SolidColor(Color.Black),
+            )
+        }.build()
+    }
     val CheckCircle: ImageVector by lazy {
         ImageVector.Builder("FillCheckCircle", 24.dp, 24.dp, 256f, 256f).apply {
             addPath(
