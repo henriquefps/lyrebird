@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A voice keyboard (imeSubtypeMode="voice"), offered beside the user's own. The engine is multilingual; the
+     subtypes say which languages it is for. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="dev.hfps.lyrebird.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:imeSubtypeLocale="pt_BR"
+        android:imeSubtypeMode="voice"
+        android:label="@string/ime_subtype_pt"
+        android:languageTag="pt-BR" />
+    <subtype
+        android:imeSubtypeLocale="en_US"
+        android:imeSubtypeMode="voice"
+        android:label="@string/ime_subtype_en"
+        android:languageTag="en-US" />
+</input-method>

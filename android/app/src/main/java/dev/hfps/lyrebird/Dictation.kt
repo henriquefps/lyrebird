@@ -6,6 +6,8 @@ import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.sqrt
 
 /**
  * One dictation, from the tap that starts it to the tap that ends it. The mic stays on: each pause of [pauseMs]
@@ -14,8 +16,9 @@ import java.util.concurrent.TimeUnit
  * Silero VAD (on-device, sherpa-onnx) watches every chunk and cuts the speech into short phrases. With a [live]
  * Gemini session the audio streams to it and the caption comes back word by word; otherwise each phrase goes to
  * [engine] as soon as it ends (Parakeet is not a streaming model). [onCaption] shows what is said and not inserted
- * yet. [newLine] puts a line break between what was said before it and what comes after. Callbacks come on
- * background threads.
+ * yet. [newLine] inserts what was said so far followed by a line break. [onPending] says whether something said is
+ * still on its way to the field (Undo waits for it); [onLevel] gets the loudness of every chunk (RMS). Callbacks
+ * come on background threads.
  */
 class Dictation(
     context: Context,
@@ -25,6 +28,8 @@ class Dictation(
     private val onCaption: (String) -> Unit,
     private val onPhrase: (String) -> Unit,
     private val onError: (String) -> Unit = {},
+    private val onPending: (Boolean) -> Unit = {},
+    private val onLevel: (Float) -> Unit = {},
 ) {
     private val vad = newVad(context)
     private val appContext = context.applicationContext
@@ -32,26 +37,30 @@ class Dictation(
     private val lock = Any()
 
     // Said since the last insertion (guarded by lock).
-    private val phrases = ArrayList<Pair<Long, String>>() // start sample, text
-    private val breaks = ArrayList<Long>() // New line: sample position (phrases) or pending length (live)
+    private val phrases = ArrayList<String>()
     private val audio = ArrayList<FloatArray>() // for the batch fallback if the live session drops
     private var finals = "" // live: finalized text of the whole session
     private var interim = ""
     private var committed = 0 // live: how much of [finals] is inserted
 
     @Volatile private var samplesSeen = 0L
+    private val recent = FloatArray(RECENT_SAMPLES) // the last seconds heard (ring, by sample position), for the pre-roll
     @Volatile var incomplete = false // a phrase could not be transcribed (the recording is kept in history)
         private set
     @Volatile private var liveDropped = false
     private var lastSpeechAt = 0L
     private var speechSincePhrase = false
+    private val transcribing = AtomicInteger() // phrases handed to the engine and not back yet
+    @Volatile private var breakAfterSpeech = false // New line tapped while a phrase was still being said
     private val live = if (useLive) GeminiLiveSession(context) { f, i -> onLive(f, i) } else null
 
     /** Called with every chunk on the recorder thread; stop the recorder before [finish] or [cancel]. */
     fun onAudio(chunk: FloatArray) {
+        onLevel(sqrt(chunk.sumOf { (it * it).toDouble() } / chunk.size).toFloat())
         live?.sendAudio(chunk)
         if (live != null) synchronized(lock) { audio.add(chunk) }
         synchronized(vad) {
+            chunk.forEachIndexed { i, x -> recent[((samplesSeen + i) % RECENT_SAMPLES).toInt()] = x }
             vad.acceptWaveform(chunk)
             samplesSeen += chunk.size
             if (vad.isSpeechDetected()) {
@@ -63,15 +72,28 @@ class Dictation(
         val quietMs = (samplesSeen - lastSpeechAt) * 1000 / TranscriptionEngine.SAMPLE_RATE
         if (speechSincePhrase && quietMs > pauseMs) {
             speechSincePhrase = false
-            worker.execute { takePending().takeIf { it.isNotEmpty() }?.let(onPhrase) } // after the phrases queued before it
+            worker.execute { insertPending("") } // after the phrases queued before it
         }
     }
 
-    /** A line break here: after the phrase already said (or being said), before the next one. */
+    /**
+     * A line break at the cursor now, after what was said so far: the phrases being transcribed go in first. A
+     * phrase still being said (the pause that closes it has not come yet) goes in before it too.
+     */
     fun newLine() {
-        synchronized(lock) { breaks.add(if (live != null) liveText().length.toLong() else samplesSeen) }
-        onCaption(pending())
+        val speaking = live == null && synchronized(vad) { vad.isSpeechDetected() }
+        if (speaking) breakAfterSpeech = true else worker.execute { insertPending("\n") }
+        pendingChanged()
     }
+
+    /** Hands what was said (and [suffix]) to [onPhrase]; then whether anything is still pending. */
+    private fun insertPending(suffix: String) {
+        val text = takePending() + suffix
+        if (text.isNotEmpty()) onPhrase(text)
+        pendingChanged() // after the phrase, so Undo comes back once it has landed
+    }
+
+    private fun pendingChanged() = onPending(transcribing.get() > 0 || breakAfterSpeech || pending().isNotEmpty())
 
     /**
      * Ends the dictation and blocks until the text not inserted yet is ready (the last phrase, cut by the tap).
@@ -88,7 +110,7 @@ class Dictation(
             }
             worker.shutdown()
             worker.awaitTermination(5, TimeUnit.MINUTES)
-            return takePending()
+            return takePending() + if (breakAfterSpeech) "\n" else ""
         } finally {
             vad.release()
         }
@@ -100,14 +122,8 @@ class Dictation(
         synchronized(vad) { vad.release() }
     }
 
-    /** What is said and not inserted yet, line breaks included. */
-    private fun pending(): String = synchronized(lock) {
-        if (live != null) {
-            breakAtChars(liveText(), breaks.map { it.toInt() })
-        } else {
-            joinWithBreaks(phrases, breaks)
-        }
-    }
+    /** What is said and not inserted yet. */
+    private fun pending(): String = synchronized(lock) { if (live != null) liveText() else phrases.joinToString(" ") }
 
     private fun liveText() = (finals.drop(committed).trim() + " " + interim.trim()).trim()
 
@@ -124,10 +140,9 @@ class Dictation(
             if (session.failed || liveDropped) return batchFallback()
         }
         val text = synchronized(lock) {
-            val t = if (session != null) breakAtChars(finals.drop(committed).trim(), breaks.map { it.toInt() }) else joinWithBreaks(phrases, breaks)
+            val t = if (session != null) finals.drop(committed).trim() else phrases.joinToString(" ")
             committed = finals.length
             phrases.clear()
-            breaks.clear()
             audio.clear()
             t
         }
@@ -142,7 +157,6 @@ class Dictation(
             var i = 0
             audio.forEach { it.copyInto(all, i); i += it.size }
             audio.clear()
-            breaks.clear() // shortcut: a batch redo has no timing to place New line breaks; rare.
             all
         }
         if (samples.size < TranscriptionEngine.SAMPLE_RATE / 4) return ""
@@ -156,27 +170,41 @@ class Dictation(
             interim = i
         }
         onCaption(pending())
+        pendingChanged()
     }
 
     private fun drainPhrases() {
         while (!vad.empty()) {
             val segment = vad.front()
             vad.pop()
-            if (live == null) worker.execute { transcribePhrase(segment.start.toLong(), segment.samples) }
+            if (live == null) {
+                val start = segment.start.toLong()
+                val from = maxOf(start - PRE_ROLL_SAMPLES, samplesSeen - RECENT_SAMPLES, 0L)
+                val preRoll = FloatArray((start - from).toInt()) { recent[((from + it) % RECENT_SAMPLES).toInt()] }
+                transcribing.incrementAndGet()
+                worker.execute { transcribePhrase(preRoll + segment.samples) }
+                pendingChanged()
+            }
+            // The phrase New line was waiting for has ended: the break goes in right after it.
+            if (breakAfterSpeech) {
+                breakAfterSpeech = false
+                worker.execute { insertPending("\n") }
+            }
         }
     }
 
-    private fun transcribePhrase(start: Long, samples: FloatArray) {
+    private fun transcribePhrase(samples: FloatArray) {
         // One retry (a network blip with Gemini); then the gap is reported and the recording stays in history.
         val text = runCatching { engine.transcribe(samples) }.recoverCatching { engine.transcribe(samples) }
             .getOrElse { e ->
                 if (!incomplete) onError(e.message ?: e.javaClass.simpleName) // once per dictation, right away
                 incomplete = true
-                return
+                ""
             }
-        if (text.isBlank()) return
-        synchronized(lock) { phrases.add(start to text) }
+        if (text.isNotBlank()) synchronized(lock) { phrases.add(text) }
+        transcribing.decrementAndGet()
         onCaption(pending())
+        pendingChanged()
     }
 
     companion object {
@@ -197,41 +225,19 @@ class Dictation(
         private const val PHRASE_PAUSE_S = 0.5f
         private const val MAX_PHRASE_S = 20f
         private const val LIVE_FINAL_WAIT_MS = 2000
+
+        /**
+         * Silero reports speech about 0.35 s after it starts when it follows a pause, which cut the first word of
+         * every phrase after one ("Send it to the team" came out "to the team"). Phrases get this much audio before.
+         */
+        const val PRE_ROLL_SAMPLES = TranscriptionEngine.SAMPLE_RATE * 3 / 10
+        private const val RECENT_SAMPLES = TranscriptionEngine.SAMPLE_RATE * (MAX_PHRASE_S.toInt() + 2)
     }
 }
 
-/**
- * The phrases in order, separated by a space, or by a line break for each [breaks] position (a sample) that falls
- * after the start of the previous phrase and at or before the start of the next. Breaks before the first phrase
- * lead, breaks after the start of the last one trail.
- */
-fun joinWithBreaks(phrases: List<Pair<Long, String>>, breaks: List<Long>): String {
-    val sb = StringBuilder()
-    var previousStart = Long.MIN_VALUE
-    for ((start, text) in phrases) {
-        val n = breaks.count { it > previousStart && it <= start }
-        if (n > 0) sb.append("\n".repeat(n)) else if (sb.isNotEmpty()) sb.append(' ')
-        sb.append(text)
-        previousStart = start
-    }
-    sb.append("\n".repeat(breaks.count { it > previousStart }))
-    return sb.toString()
-}
-
-/**
- * Line breaks in a live transcript at the caption length each was asked at, moved forward to the next space so a
- * word is never split (the transcript may have been rewritten since). Past the end = a trailing break.
- */
-fun breakAtChars(text: String, positions: List<Int>): String {
-    val sb = StringBuilder(text)
-    for ((p, n) in positions.groupingBy { it }.eachCount().toSortedMap(reverseOrder())) {
-        val breaks = "\n".repeat(n)
-        if (p <= 0) {
-            sb.insert(0, breaks)
-            continue
-        }
-        val space = (p.coerceAtMost(sb.length) until sb.length).firstOrNull { sb[it] == ' ' }
-        if (space == null) sb.append(breaks) else sb.replace(space, space + 1, breaks)
-    }
-    return sb.toString()
+/** [text] with the space a typist would add between it and the characters [before] and [after] the cursor. */
+fun spaceAround(before: Char?, after: Char?, text: String): String {
+    val lead = if (before != null && !before.isWhitespace() && !text.startsWith("\n")) " " else ""
+    val trail = if (after != null && !after.isWhitespace() && after !in ".,;:!?)" && !text.endsWith("\n")) " " else ""
+    return lead + text + trail
 }
