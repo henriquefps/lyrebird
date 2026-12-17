@@ -220,4 +220,40 @@
     <string name="shared_no_speech">No speech found</string>
     <string name="history_shared">%1$s, from shared audio</string>
     <string name="toast_incomplete">Part of the dictation could not be transcribed; the recording is in history</string>
+
+    <!-- Keyboard -->
+    <string name="ime_name">lyrebird voice typing</string>
+    <string name="ime_subtype_pt">Voice, Portuguese (Brazil)</string>
+    <string name="ime_subtype_en">Voice, English</string>
+    <string name="keyboard_status_ready">Tap the mic to dictate</string>
+    <string name="keyboard_status_password">Password field</string>
+    <string name="keyboard_password_notice">lyrebird does not dictate into password fields. Switch back to type it.</string>
+    <string name="keyboard_dictate">Dictate</string>
+    <string name="keyboard_stop">Stop dictating</string>
+    <string name="keyboard_space">Space</string>
+    <string name="keyboard_backspace">Delete</string>
+    <string name="keyboard_switch_back">Back to the previous keyboard</string>
+    <string name="toast_busy">Another dictation is finishing</string>
+    <string name="toast_keyboard_not_inserted">The field changed before the last phrase went in: it is in history and copied</string>
+    <string name="home_group_keyboard">Keyboard</string>
+    <string name="screen_keyboard">lyrebird keyboard</string>
+    <string name="keyboard_row_subtitle">Switch to it from your keyboard to dictate, and back</string>
+    <string name="keyboard_on">On</string>
+    <string name="keyboard_off">Off</string>
+    <string name="keyboard_intro">A second way to dictate: lyrebird as a voice keyboard beside the one you type with. The floating mic keeps working as before; use either.</string>
+    <string name="keyboard_group_setup">Setup</string>
+    <string name="keyboard_enable">Turn on the lyrebird keyboard</string>
+    <string name="keyboard_enable_subtitle">In the system list of keyboards. Android warns that a keyboard can read what you type: lyrebird only reads the field to undo and learn, and keeps nothing.</string>
+    <string name="keyboard_pick">Choose the keyboard now</string>
+    <string name="keyboard_pick_subtitle">Opens the system keyboard picker</string>
+    <string name="keyboard_group_switch">How to switch</string>
+    <string name="keyboard_switch_nav">Keyboard button on the navigation bar</string>
+    <string name="keyboard_switch_gboard">Long press on Gboard\'s space bar</string>
+    <string name="keyboard_switch_footnote">Gboard\'s mic key always opens Google voice typing; it cannot hand off to lyrebird. To go back, use the keyboard key at the top right of lyrebird\'s panel.</string>
+    <string name="keyboard_group_behaviour">When you stop</string>
+    <string name="keyboard_returns">Return to the previous keyboard</string>
+    <string name="keyboard_returns_subtitle">After the last phrase goes in, so you can keep typing</string>
+    <string name="keyboard_footnote">Same engine, dictionary, history and pause length as the floating mic. Each pause commits the phrase; the mic keeps listening until you tap it, switch keyboards, leave the field or the screen turns off.</string>
+    <string name="keyboard_switch_nav_subtitle">Android\'s own button under the keyboard switches keyboards. On Samsung, turn it on in Settings › General management › Keyboard list and default.</string>
+    <string name="keyboard_switch_gboard_subtitle">Shows Gboard\'s list of keyboards when Gboard has two or more languages.</string>
 </resources>

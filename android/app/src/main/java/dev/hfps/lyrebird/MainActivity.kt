@@ -38,7 +38,7 @@ import dev.hfps.lyrebird.designsystem.components.RowMark
 import dev.hfps.lyrebird.designsystem.icons.PhosphorRegular
 import dev.hfps.lyrebird.designsystem.theme.HfpsTheme
 
-enum class Screen { HOME, ENGINE, API_KEY, DICTIONARY, BUBBLE, APPEARANCE, MEMORY, HISTORY }
+enum class Screen { HOME, ENGINE, API_KEY, DICTIONARY, BUBBLE, APPEARANCE, MEMORY, HISTORY, KEYBOARD }
 
 class MainActivity : ComponentActivity() {
 
@@ -113,6 +113,7 @@ private fun App(requested: Screen?, onRequestHandled: () -> Unit, onRequestMic: 
         Screen.APPEARANCE -> AppearanceScreen(back)
         Screen.MEMORY -> MemoryScreen(back)
         Screen.HISTORY -> HistoryScreen(back)
+        Screen.KEYBOARD -> KeyboardScreen(back)
     }
 }
 
@@ -148,6 +149,7 @@ private fun HomeScreen(onRequestMic: () -> Unit, open: (Screen) -> Unit) {
     var engineValue by remember { mutableStateOf("") }
     var historyCount by remember { mutableIntStateOf(0) }
     var dictionaryCount by remember { mutableIntStateOf(0) }
+    var keyboard by remember { mutableStateOf(false) }
     val refresh = {
         mic = hasMic(context)
         overlay = Settings.canDrawOverlays(context)
@@ -162,6 +164,7 @@ private fun HomeScreen(onRequestMic: () -> Unit, open: (Screen) -> Unit) {
         }
         historyCount = HistoryStore.getAll(context).size
         Dictionary.get(context).let { dictionaryCount = it.replacements.size + it.words.size }
+        keyboard = keyboardEnabled(context)
     }
     OnResume(refresh)
     val allReady = mic && overlay && accessibility && engineReady
@@ -184,6 +187,16 @@ private fun HomeScreen(onRequestMic: () -> Unit, open: (Screen) -> Unit) {
                     if (on) ContextCompat.startForegroundService(context, intent) else context.stopService(intent)
                     running = on
                 },
+            )
+        }
+        HfpsGroup(title = stringResource(R.string.home_group_keyboard)) {
+            HfpsListRow(
+                stringResource(R.string.screen_keyboard),
+                subtitle = stringResource(R.string.keyboard_row_subtitle),
+                icon = PhosphorRegular.Keyboard,
+                value = stringResource(if (keyboard) R.string.keyboard_on else R.string.keyboard_off),
+                mark = RowMark.Screen,
+                onClick = { open(Screen.KEYBOARD) },
             )
         }
         HfpsGroup(title = stringResource(R.string.home_group_permissions)) {

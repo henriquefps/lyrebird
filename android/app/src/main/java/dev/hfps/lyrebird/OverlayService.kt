@@ -5,12 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
@@ -50,21 +48,16 @@ import kotlin.math.roundToInt
  * has been understood and not inserted yet; after each insertion Undo shows for a few seconds; if the text cannot
  * be inserted, a card keeps it on screen.
  *
- * The offline model is loaded when the keyboard opens and released [UNLOAD_AFTER_MS] after the last use or after
+ * The offline model is loaded when the keyboard opens and released [DictationCore.UNLOAD_AFTER_MS] after the last use or after
  * the keyboard closes, so its ~640 MB are only held while you are typing.
  */
 class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private lateinit var audioRecorder: AudioRecorder
-    private lateinit var engine: TranscriptionEngine
     private val mainHandler = Handler(Looper.getMainLooper())
     private val owner = OverlayOwner()
-
-    private enum class State { IDLE, RECORDING, FINISHING }
-
-    private var state = State.IDLE
-    private var dictation: Dictation? = null
+    private val state get() = DictationCore.state
+    private val mine get() = DictationCore.client === client
     private var keyboardTop: Int? = null
 
     private lateinit var bubble: View
@@ -84,32 +77,36 @@ class OverlayService : Service() {
     private var undoView: View? = null
     private var learnView: View? = null
     private var learnPair by mutableStateOf("" to "")
-    private var session: Long? = null // this dictation's history entry, once something was inserted
-    private val sessionText = StringBuilder()
     private val insertQueue = ArrayDeque<String>()
     private var inserting = false
-    private val keyboardGone = Runnable { if (keyboardTop == null) stopDictation() }
-    private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = stopDictation()
-    }
+    private val keyboardGone = Runnable { if (keyboardTop == null && mine) DictationCore.stop() }
     private val hideUndo = Runnable { dismissUndo() }
     private val hideLearn = Runnable { dismissLearn() }
-
-    private val unloadRunnable = Runnable {
-        if (state == State.IDLE) releaseInBackground(engine) { refreshBubble() }
+    private val onCoreChanged: () -> Unit = {
+        finishing = mine && state == DictationCore.State.FINISHING
+        refreshBubble()
     }
 
-    /** Release waits for a load or a phrase in progress, so it never runs on the main thread. */
-    private fun releaseInBackground(e: TranscriptionEngine, then: () -> Unit = {}) = Thread {
-        e.release()
-        mainHandler.post(then)
-    }.start()
+    /** This service's side of a dictation started from the bubble. */
+    private val client = object : DictationCore.Client {
+        override fun onCaption(text: String) {
+            captionText = text
+        }
+
+        override fun onInsert(text: String) = enqueueInsert(text)
+
+        override fun onEnded() {
+            endWatchHold()
+            hideCaption()
+            if (keyboardTop == null) hideBubble()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         running = true
-        audioRecorder = AudioRecorder(this)
-        engine = createEngine()
+        DictationCore.init(this)
+        DictationCore.listeners += onCoreChanged
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
         ServiceCompat.startForeground(
@@ -119,7 +116,6 @@ class OverlayService : Service() {
         createBubble()
         LyrebirdAccessibilityService.keyboardListener = ::onKeyboard
         LyrebirdAccessibilityService.correctionsListener = ::onCorrections
-        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         onKeyboard(LyrebirdAccessibilityService.instance?.keyboardTop)
         Thread {
             HistoryStore.pruneAudio(this)
@@ -127,10 +123,7 @@ class OverlayService : Service() {
         }.start()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_RELEASE && state == State.IDLE) unloadRunnable.run()
-        return START_STICKY
-    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -140,28 +133,14 @@ class OverlayService : Service() {
         LyrebirdAccessibilityService.dictating = false
         LyrebirdAccessibilityService.keyboardListener = null
         LyrebirdAccessibilityService.correctionsListener = null
-        runCatching { unregisterReceiver(screenOff) }
+        DictationCore.listeners -= onCoreChanged
         mainHandler.removeCallbacksAndMessages(null)
-        if (state == State.RECORDING) {
-            audioRecorder.stop()
-            dictation?.cancel()
-        }
+        if (mine) DictationCore.cancel()
         listOfNotNull(captionView, cardView, menuView, undoView, learnView).forEach { runCatching { windowManager.removeView(it) } }
         if (bubbleShown) runCatching { windowManager.removeView(bubble) }
         owner.destroy()
-        releaseInBackground(engine)
+        if (!LyrebirdIme.shown) DictationCore.releaseNow() // the keyboard may still want it
         super.onDestroy()
-    }
-
-    private fun createEngine(): TranscriptionEngine =
-        if (EngineSettings.mode(this) == EngineMode.CLOUD) GeminiCloudEngine(this) else LocalTranscriptionEngine.shared(this)
-
-    /** Picks up an engine switch made in the app since the last dictation. */
-    private fun ensureEngineMatchesSettings() {
-        if ((engine is GeminiCloudEngine) != (EngineSettings.mode(this) == EngineMode.CLOUD)) {
-            releaseInBackground(engine)
-            engine = createEngine()
-        }
     }
 
     // MARK: - Keyboard and model lifecycle
@@ -173,32 +152,16 @@ class OverlayService : Service() {
             mainHandler.removeCallbacks(keyboardGone)
             applyAppearance()
             positionBubble()
-            preload()
+            DictationCore.preload()
         } else {
             // The keyboard closing ends a dictation. After a moment: Gboard drops its window for about a second after a
             // paste (the clipboard chip) and while apps switch fields.
-            if (state == State.RECORDING) mainHandler.postDelayed(keyboardGone, KEYBOARD_GONE_MS)
+            if (mine && state == DictationCore.State.RECORDING) mainHandler.postDelayed(keyboardGone, KEYBOARD_GONE_MS)
             dismissMenu()
             dismissUndo()
-            if (state == State.IDLE) hideBubble()
-            scheduleUnload()
+            if (!mine) hideBubble()
+            DictationCore.scheduleUnload()
         }
-    }
-
-    private fun preload() {
-        ensureEngineMatchesSettings()
-        scheduleUnload()
-        if (engine.isReady || engine !is LocalTranscriptionEngine) return refreshBubble()
-        val e = engine
-        Thread {
-            runCatching { e.load() }
-            mainHandler.post { refreshBubble() }
-        }.start()
-    }
-
-    private fun scheduleUnload() {
-        mainHandler.removeCallbacks(unloadRunnable)
-        mainHandler.postDelayed(unloadRunnable, UNLOAD_AFTER_MS)
     }
 
     // MARK: - Bubble
@@ -254,14 +217,14 @@ class OverlayService : Service() {
 
     /** The disc follows the state ([BubbleDisc]); at rest it takes the opacity set in the app. */
     private fun refreshBubble() {
-        val ready = engine.isReady
-        bubbleLook = when (state) {
-            State.IDLE -> if (ready) BubbleLook.READY else BubbleLook.UNLOADED
-            State.RECORDING -> BubbleLook.RECORDING
-            State.FINISHING -> BubbleLook.BUSY
+        val ready = DictationCore.engineReady
+        bubbleLook = when {
+            !mine -> if (ready) BubbleLook.READY else BubbleLook.UNLOADED
+            state == DictationCore.State.RECORDING -> BubbleLook.RECORDING
+            else -> BubbleLook.BUSY
         }
         bubble.alpha = when {
-            state != State.IDLE -> 1f
+            mine -> 1f
             ready -> BubbleSettings.idleOpacity(this)
             else -> BubbleSettings.unloadedOpacity(this)
         }
@@ -275,7 +238,7 @@ class OverlayService : Service() {
     private var downX = 0
     private var downY = 0
     private val longPress = Runnable {
-        if (touch == Touch.PENDING && state == State.IDLE) {
+        if (touch == Touch.PENDING && !mine) {
             touch = Touch.LONG
             bubble.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             showMenu()
@@ -334,125 +297,24 @@ class OverlayService : Service() {
     }
 
     private fun onTap() {
-        when (state) {
-            State.IDLE -> {
-                dismissUndo()
-                startDictation()
-            }
-            State.RECORDING -> stopDictation()
-            State.FINISHING -> {}
+        when {
+            state == DictationCore.State.IDLE -> startDictation()
+            mine && state == DictationCore.State.RECORDING -> DictationCore.stop()
+            else -> {}
         }
     }
 
     // MARK: - Dictation
 
     private fun startDictation() {
-        if (!audioRecorder.hasPermission) return toast(R.string.toast_no_mic)
+        dismissUndo()
         dismissCard()
         dismissMenu()
         dismissLearn()
-        ensureEngineMatchesSettings()
-        if (engine is GeminiCloudEngine && !engine.isReady) return toast(R.string.error_no_api_key)
-        mainHandler.removeCallbacks(unloadRunnable)
-
-        lateinit var d: Dictation
-        d = Dictation(
-            context = this,
-            engine = engine,
-            useLive = engine is GeminiCloudEngine && EngineSettings.model(this) == GeminiModelCatalog.LIVE,
-            pauseMs = BubbleSettings.silenceMs(this),
-            onCaption = { text ->
-                val shown = Dictionary.apply(this, text)
-                mainHandler.post { if (dictation === d) captionText = shown }
-            },
-            onPhrase = { text -> mainHandler.post { if (dictation === d) commit(text) } },
-            // Said at once (the dictation goes on); at the end a toast says the recording is in history.
-            onError = { message -> mainHandler.post { Toast.makeText(this, message, Toast.LENGTH_LONG).show() } },
-        )
-        if (!audioRecorder.start { d.onAudio(it) }) {
-            d.cancel()
-            return toast(R.string.toast_mic_failed)
-        }
-        dictation = d
-        session = null
-        sessionText.setLength(0)
-        state = State.RECORDING
+        if (!DictationCore.start(client)) return
         LyrebirdAccessibilityService.dictating = true
         captionText = ""
-        finishing = false
         showCaption()
-        refreshBubble()
-        if (engine is LocalTranscriptionEngine && !engine.isReady) preload()
-    }
-
-    /**
-     * A phrase said before a pause (or the last one, at the end): saved to this dictation's history entry first,
-     * then inserted at the cursor of whatever field has focus now.
-     */
-    private fun commit(raw: String) {
-        val text = Dictionary.apply(this, raw)
-        if (text.isBlank() && !text.contains('\n')) return
-        if (sessionText.isNotEmpty() && !sessionText.endsWith("\n") && !text.startsWith("\n")) sessionText.append(' ')
-        sessionText.append(text)
-        runCatching {
-            val id = session
-            if (id == null) session = HistoryStore.add(this, sessionText.toString(), null).timestampMs
-            else HistoryStore.updateText(this, id, sessionText.toString())
-        }
-        enqueueInsert(text)
-    }
-
-    /** Ends the dictation (tap, keyboard closed, screen off): the last phrase goes in, the recording to history. */
-    private fun stopDictation() {
-        val d = dictation ?: return
-        if (state != State.RECORDING) return
-        state = State.FINISHING
-        finishing = true
-        refreshBubble()
-        val samples = audioRecorder.stop()
-        Thread {
-            val result = runCatching { d.finish() }
-            mainHandler.post {
-                result.getOrNull()?.let(::commit)
-                // The recording goes with the entry, so a dictation that failed or came out wrong can be redone.
-                val id = session ?: if (samples.size > TranscriptionEngine.SAMPLE_RATE / 2 && (result.isFailure || d.incomplete)) {
-                    runCatching { HistoryStore.add(this, "", null).timestampMs }.getOrNull()
-                } else {
-                    null
-                }
-                id?.let { Thread { runCatching { HistoryStore.attachAudio(this, it, samples) } }.start() }
-                endWatchHold()
-                dictation = null
-                state = State.IDLE
-                finishing = false
-                hideCaption()
-                refreshBubble()
-                scheduleUnload()
-                if (keyboardTop == null) hideBubble()
-                when {
-                    result.isFailure -> toast(getString(R.string.toast_transcription_failed, result.exceptionOrNull()?.message ?: ""))
-                    d.incomplete -> toast(R.string.toast_incomplete)
-                    session == null -> toast(R.string.toast_nothing_heard)
-                }
-            }
-        }.start()
-    }
-
-    /** Drops what was said and not inserted yet, and stops listening. Phrases already inserted stay (Undo). */
-    private fun cancelDictation() {
-        val d = dictation ?: return
-        if (state != State.RECORDING) return
-        val samples = audioRecorder.stop()
-        d.cancel()
-        session?.let { id -> Thread { runCatching { HistoryStore.attachAudio(this, id, samples) } }.start() }
-        endWatchHold()
-        dictation = null
-        state = State.IDLE
-        hideCaption()
-        refreshBubble()
-        scheduleUnload()
-        if (keyboardTop == null) hideBubble()
-        toast(R.string.toast_discarded)
     }
 
     private fun endWatchHold() {
@@ -488,16 +350,7 @@ class OverlayService : Service() {
 
     /** Words the user fixed right after a dictation: asked about the first time, applied after they repeat. */
     private fun onCorrections(pairs: List<Pair<String, String>>) {
-        var ask: Replacement? = null
-        for ((heard, write) in pairs) {
-            val entry = Dictionary.learn(this, heard, write)
-            when {
-                entry.active && entry.seen == Replacement.LEARN_AFTER && !entry.confirmed ->
-                    toast(getString(R.string.toast_learned, entry.heard, entry.write))
-                !entry.active && ask == null -> ask = entry
-            }
-        }
-        ask?.let { showLearn(it) }
+        DictationCore.learn(pairs)?.let(::showLearn)
     }
 
     // MARK: - Caption, card, menu
@@ -508,7 +361,7 @@ class OverlayService : Service() {
         val params = overlayParams(resources.displayMetrics.widthPixels - dp(24), WindowManager.LayoutParams.WRAP_CONTENT, touchable = true)
             .apply { x = dp(12) }
         captionView = overlayView(this, owner, { palette }) {
-            LiveCaption(captionText, finishing, onNewLine = { dictation?.newLine() }, onCancel = ::cancelDictation)
+            LiveCaption(captionText, finishing, onNewLine = DictationCore::newLine, onCancel = DictationCore::cancel)
         }.apply { aboveBubble(params) }.also { windowManager.addView(it, params) }
     }
 
@@ -631,9 +484,8 @@ class OverlayService : Service() {
                 learnPair.first,
                 learnPair.second,
                 onAlways = {
-                    Dictionary.confirm(this, learnPair.first)
+                    DictationCore.confirm(learnPair)
                     dismissLearn()
-                    toast(getString(R.string.toast_learned, learnPair.first, learnPair.second))
                 },
                 onNotNow = ::dismissLearn,
             )
@@ -707,9 +559,6 @@ class OverlayService : Service() {
     }
 
     companion object {
-        /** Releases the offline model now (the Memory screen's button). */
-        const val ACTION_RELEASE = "dev.hfps.lyrebird.RELEASE_MODEL"
-
         /** Whether the floating mic is on (this process). */
         @Volatile var running = false
             private set
@@ -730,8 +579,5 @@ class OverlayService : Service() {
         private const val KEYBOARD_GONE_MS = 2500L
         private const val LEARN_SHOWN_MS = 12_000L
         private const val LEARN_BOTTOM_DP = 120
-
-        /** Release the offline model this long after the last dictation or after the keyboard closes. */
-        const val UNLOAD_AFTER_MS = 2 * 60 * 1000L
     }
 }

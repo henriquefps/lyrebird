@@ -89,4 +89,43 @@ class TextLogicTest {
         assertTrue(abs(out.size - 16000) <= 2)
         assertTrue(out.all { abs(it - 0.25f) < 1e-4 })
     }
+
+    @Test fun spacesLikeATypist() {
+        assertEquals(" hello", spaceAround('d', null, "hello"))
+        assertEquals("hello ", spaceAround(' ', 'w', "hello"))
+        assertEquals("hello", spaceAround(null, '.', "hello"))
+        assertEquals("\nhello", spaceAround('d', null, "\nhello"))
+    }
+
+    @Test fun keyboardWatchLearnsAnEditAcrossPhrases() {
+        val w = EditWatch()
+        // "Note: |" then two phrases at the same spot, then the user fixes "sql" to "SKU".
+        assertEquals(emptyList<Pair<String, String>>(), w.inserted("f", "Note: end", 6, 6, "Check the sql ", 0))
+        assertEquals(emptyList<Pair<String, String>>(), w.inserted("f", "Note: Check the sql end", 20, 20, "list ", 1000))
+        w.read("f", "Note: Check the SKU list end", 2000)
+        assertEquals(listOf("sql" to "SKU"), w.finish())
+    }
+
+    @Test fun keyboardWatchIgnoresChangesAroundTheSpanAndOtherFields() {
+        val w = EditWatch()
+        w.inserted("f", "A: .", 3, 3, "the sql", 0)
+        w.read("f", "B: the SKU.", 1000) // the text before the span changed: not a reading of it
+        assertEquals(emptyList<Pair<String, String>>(), w.finish())
+        val v = EditWatch()
+        v.inserted("f", "", 0, 0, "the sql", 0)
+        v.read("f", "the SKU", 1000)
+        assertEquals(listOf("sql" to "SKU"), v.read("g", "", 2000)) // another field ends the watch
+        val late = EditWatch()
+        late.inserted("f", "", 0, 0, "the sql", 0)
+        assertEquals(emptyList<Pair<String, String>>(), late.read("f", "the SKU", EditWatch.MAX_MS + 1)) // too late
+    }
+
+    @Test fun keyboardWatchForgetsAnUndonePhrase() {
+        val w = EditWatch()
+        w.inserted("f", "", 0, 0, "one", 0)
+        w.inserted("f", "one", 3, 3, " two", 10)
+        w.undone("f", " two")
+        w.read("f", "won", 20)
+        assertEquals(listOf("one" to "won"), w.finish())
+    }
 }

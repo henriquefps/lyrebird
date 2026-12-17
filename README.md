@@ -1,8 +1,8 @@
 # lyrebird
 
-Dictation for Android that works in any app, next to the keyboard you already use. When the keyboard opens, a
-small mic appears just above it. Tap it, speak, and the text is pasted where your cursor is. Named for the bird
-famous for repeating what it hears.
+Dictation for Android that works in any app, next to the keyboard you already use. Two ways to dictate, side by
+side: a small mic that appears just above your keyboard, and a voice keyboard you switch to and back. Tap, speak,
+and the text goes where your cursor is. Named for the bird famous for repeating what it hears.
 
 - **Tap to talk, pause to insert.** Tap to start. Each pause puts what you said at the cursor and the mic keeps
   listening, so you can stop to think. It stops when you tap it again, the keyboard closes or the screen turns off.
@@ -17,6 +17,12 @@ famous for repeating what it hears.
   caption included, and your words (names, acronyms, jargon) go to Gemini as vocabulary and to Parakeet as
   hotwords. When you correct dictated words, lyrebird asks once whether to always replace them; the same fix made
   twice applies by itself.
+- **A voice keyboard too.** Switch to the lyrebird keyboard with the keyboard button under any keyboard (on
+  Samsung, "Keyboard button on navigation bar") or Gboard's long press on space (when Gboard has two or more
+  languages). The phrase being heard shows inside the field as you speak and is committed at each pause; keys for
+  New line, Undo, space, backspace and back to your keyboard, where it also returns by itself when you stop
+  (a setting). Password fields get a notice instead of the mic. Gboard's own mic key always opens Google voice
+  typing; it cannot hand off to another voice keyboard.
 - **Transcribe shared audio.** Share a voice note (WhatsApp's Opus), m4a, mp3 or wav to lyrebird: it is
   transcribed on the phone, split at pauses, with Copy and Share, and kept in history. Several files go in order.
 - **Your colours.** The mic, caption and cards take any of the five hfps palettes, three sizes, either side.
@@ -47,6 +53,8 @@ the keyboard closes. The app shows what it costs on your phone (memory, load tim
 3. In **Transcription**, download the offline model (once, Wi-Fi recommended) or choose Gemini and add your API
    key from [Google AI Studio](https://aistudio.google.com/apikey). The key is stored encrypted on the phone.
 4. Turn on **Floating mic**. Open any app, tap a text field, and the mic appears above the keyboard.
+5. For the voice keyboard, open **lyrebird keyboard**, turn it on in the system list (only the microphone
+   permission is needed for it), and switch to it from your keyboard.
 
 ## Privacy
 
@@ -57,6 +65,8 @@ the keyboard closes. The app shows what it costs on your phone (memory, load tim
 - The accessibility service listens only to window changes (to know when the keyboard is open) and acts only when
   you dictate: it pastes the text into the focused field, and reads that one field for up to a minute and a half
   after the dictation ends, to undo it and to learn your corrections. Nothing it reads leaves the phone.
+- The keyboard reads the field it is typing in (through the input connection, like any keyboard) only to undo
+  its last phrase and to learn your corrections to it; nothing it reads leaves the phone or is kept.
 - Shared audio is copied to the app's cache only while it is transcribed.
 
 ## Repo layout

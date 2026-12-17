@@ -4,7 +4,7 @@ package dev.hfps.lyrebird
  * Turns captured audio into text. Two implementations exist —
  * [LocalTranscriptionEngine] (on-device, sherpa-onnx, always available) and
  * [GeminiCloudEngine] (Gemini API, needs network + an API key) — the active
- * one is chosen by [EngineSettings]. [OverlayService] only ever talks to
+ * one is chosen by [EngineSettings]. [DictationCore] only ever talks to
  * this interface, never to a concrete engine.
  */
 interface TranscriptionEngine {

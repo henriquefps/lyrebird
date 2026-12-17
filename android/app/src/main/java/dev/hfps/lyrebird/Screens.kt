@@ -1,10 +1,13 @@
 package dev.hfps.lyrebird
 
 import android.content.ClipData
+import android.content.Context
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Debug
+import android.provider.Settings
 import android.text.format.DateUtils
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -49,6 +52,7 @@ import dev.hfps.lyrebird.designsystem.components.HfpsGroup
 import dev.hfps.lyrebird.designsystem.components.HfpsGroupedScaffold
 import dev.hfps.lyrebird.designsystem.components.HfpsListRow
 import dev.hfps.lyrebird.designsystem.components.HfpsSheetActions
+import dev.hfps.lyrebird.designsystem.components.HfpsSwitchRow
 import dev.hfps.lyrebird.designsystem.components.HfpsTopBar
 import dev.hfps.lyrebird.designsystem.components.PrimaryButton
 import dev.hfps.lyrebird.designsystem.components.RowMark
@@ -354,6 +358,53 @@ private fun OverlayPreview(palette: HfpsPalette, sizeDp: Int, right: Boolean, id
     }
 }
 
+// MARK: - Keyboard
+
+fun keyboardEnabled(context: Context) =
+    context.getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == context.packageName }
+
+/** The voice keyboard: turn it on, how to switch to it and back, and whether it returns by itself. */
+@Composable
+fun KeyboardScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(false) }
+    var returns by remember { mutableStateOf(BubbleSettings.keyboardReturns(context)) }
+    OnResume { enabled = keyboardEnabled(context) }
+    Page(R.string.screen_keyboard, R.string.keyboard_intro, onBack) {
+        HfpsGroup(title = stringResource(R.string.keyboard_group_setup)) {
+            HfpsListRow(
+                stringResource(R.string.keyboard_enable),
+                subtitle = stringResource(R.string.keyboard_enable_subtitle),
+                icon = PhosphorRegular.Keyboard,
+                iconTint = if (enabled) HfpsTheme.colors.primary else null,
+                value = stringResource(if (enabled) R.string.keyboard_on else R.string.keyboard_off),
+                mark = RowMark.External,
+                onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
+            )
+            if (enabled) {
+                HfpsListRow(
+                    stringResource(R.string.keyboard_pick),
+                    subtitle = stringResource(R.string.keyboard_pick_subtitle),
+                    icon = PhosphorRegular.ListBullets,
+                    onClick = { context.getSystemService(InputMethodManager::class.java).showInputMethodPicker() },
+                )
+            }
+        }
+        HfpsGroup(title = stringResource(R.string.keyboard_group_switch), footnote = stringResource(R.string.keyboard_switch_footnote)) {
+            HfpsListRow(stringResource(R.string.keyboard_switch_nav), subtitle = stringResource(R.string.keyboard_switch_nav_subtitle))
+            HfpsListRow(stringResource(R.string.keyboard_switch_gboard), subtitle = stringResource(R.string.keyboard_switch_gboard_subtitle))
+        }
+        HfpsGroup(title = stringResource(R.string.keyboard_group_behaviour), footnote = stringResource(R.string.keyboard_footnote)) {
+            HfpsSwitchRow(
+                title = stringResource(R.string.keyboard_returns),
+                subtitle = stringResource(R.string.keyboard_returns_subtitle),
+                checked = returns,
+                onCheckedChange = { returns = it; BubbleSettings.setKeyboardReturns(context, it) },
+            )
+        }
+    }
+}
+
 // MARK: - Memory
 
 @Composable
@@ -376,12 +427,12 @@ fun MemoryScreen(onBack: () -> Unit) {
         HfpsGroup(title = stringResource(R.string.memory_group_now), footnote = stringResource(R.string.memory_now_footnote)) {
             HfpsListRow(stringResource(R.string.memory_model), value = stringResource(if (loaded) R.string.memory_loaded else R.string.memory_not_loaded))
             HfpsListRow(stringResource(R.string.memory_app), value = stringResource(R.string.mb_value, appMb))
-            if (loaded && OverlayService.running) {
+            if (loaded) {
                 HfpsListRow(
                     stringResource(R.string.memory_release_now),
                     icon = PhosphorRegular.Power,
                     tone = RowTone.Action,
-                    onClick = { context.startService(Intent(context, OverlayService::class.java).setAction(OverlayService.ACTION_RELEASE)) },
+                    onClick = { DictationCore.init(context); DictationCore.releaseNow() },
                 )
             }
         }

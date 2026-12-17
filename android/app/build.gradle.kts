@@ -12,8 +12,8 @@ android {
         // 26 (Oreo): TYPE_APPLICATION_OVERLAY, the overlay-window type the floating bubble needs.
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
 
         ndk {
             // Only arm64-v8a's .so files are vendored (real phones); keeps the APK small.
