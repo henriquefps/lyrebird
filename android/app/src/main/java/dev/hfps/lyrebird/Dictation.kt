@@ -24,6 +24,7 @@ class Dictation(
     private val pauseMs: Int,
     private val onCaption: (String) -> Unit,
     private val onPhrase: (String) -> Unit,
+    private val onError: (String) -> Unit = {},
 ) {
     private val vad = newVad(context)
     private val appContext = context.applicationContext
@@ -168,7 +169,11 @@ class Dictation(
     private fun transcribePhrase(start: Long, samples: FloatArray) {
         // One retry (a network blip with Gemini); then the gap is reported and the recording stays in history.
         val text = runCatching { engine.transcribe(samples) }.recoverCatching { engine.transcribe(samples) }
-            .getOrElse { incomplete = true; return }
+            .getOrElse { e ->
+                if (!incomplete) onError(e.message ?: e.javaClass.simpleName) // once per dictation, right away
+                incomplete = true
+                return
+            }
         if (text.isBlank()) return
         synchronized(lock) { phrases.add(start to text) }
         onCaption(pending())

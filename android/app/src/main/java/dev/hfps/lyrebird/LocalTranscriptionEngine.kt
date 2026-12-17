@@ -10,6 +10,7 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Owns the sherpa-onnx OfflineRecognizer for the selected model ([SelectedModel]). [OverlayService] loads it
@@ -38,6 +39,11 @@ class LocalTranscriptionEngine private constructor(private val context: Context)
 
         val modelDir = ModelDownloader.resolvedModelDir(context, selected)
             ?: error(context.getString(R.string.error_model_not_downloaded))
+        val bpeVocab = File(modelDir, ModelDownloader.BPE_VOCAB).takeIf { it.length() > 0 }
+        if (bpeVocab == null && selected.bpeVocabUrl != null && fetching.compareAndSet(false, true)) {
+            // Older downloads lack it: fetch it in the background; until it is there, no hotwords (greedy search).
+            Thread { ModelDownloader.fetchBpeVocab(selected, modelDir); fetching.set(false) }.start()
+        }
 
         val modelConfig = when (selected.type) {
             ModelType.NEMO_TRANSDUCER -> OfflineModelConfig(
@@ -50,8 +56,9 @@ class LocalTranscriptionEngine private constructor(private val context: Context)
                 modelType = "nemo_transducer",
                 numThreads = 2,
                 provider = "cpu",
-                modelingUnit = "bpe",
-                bpeVocab = File(modelDir, BPE_VOCAB).takeIf { it.isFile }?.absolutePath.orEmpty(),
+                // Only with the vocabulary: "bpe" without it is an invalid config (no recognizer, then a crash).
+                modelingUnit = if (bpeVocab != null) "bpe" else "",
+                bpeVocab = bpeVocab?.absolutePath.orEmpty(),
             )
             ModelType.WHISPER -> OfflineModelConfig(
                 whisper = OfflineWhisperModelConfig(
@@ -75,7 +82,11 @@ class LocalTranscriptionEngine private constructor(private val context: Context)
         )
         val heapBefore = Debug.getNativeHeapAllocatedSize()
         val t0 = SystemClock.elapsedRealtime()
-        recognizer = OfflineRecognizer(assetManager = null, config = config)
+        val created = OfflineRecognizer(assetManager = null, config = config)
+        // sherpa-onnx logs "Errors found in config!" and returns no recognizer instead of throwing; any call on it
+        // then crashes natively. Its handle is private, so read it here and fail with a message instead.
+        if (nativeHandle(created) == 0L) error(context.getString(R.string.error_model_invalid))
+        recognizer = created
         hotwords = beam
         loadedModelId = selected.id
         EngineStats.modelLoaded = true
@@ -109,7 +120,10 @@ class LocalTranscriptionEngine private constructor(private val context: Context)
     }
 
     companion object {
-        private const val BPE_VOCAB = "bpe.vocab"
+        private val fetching = AtomicBoolean(false)
+
+        private fun nativeHandle(r: OfflineRecognizer): Long =
+            OfflineRecognizer::class.java.getDeclaredField("ptr").apply { isAccessible = true }.getLong(r)
 
         @Volatile private var instance: LocalTranscriptionEngine? = null
 
