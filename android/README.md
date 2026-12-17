@@ -26,7 +26,7 @@ The home screen links to each Settings screen and re-checks every time you come 
 - **Parakeet TDT v3, int8** (default), converted to ONNX by sherpa-onnx: Portuguese, English and 23 other
   European languages, including mixed in one dictation. About 640 MB, downloaded once into the app's files dir.
 - **Whisper Turbo** for Korean.
-- **Silero VAD** (`app/src/main/assets/silero_vad.onnx`, 630 KB, MIT): voice activity detection for auto-stop and
+- **Silero VAD** (`app/src/main/assets/silero_vad.onnx`, 630 KB, MIT): voice activity detection for inserting at pauses and
   phrase splitting, bundled.
 - **Gemini**: `gemini-transcribe-live-1` and `gemini-transcribe-1`, with the user's own API key.
 
@@ -39,14 +39,12 @@ fully qualified name. Only `arm64-v8a` is vendored; x86_64 emulators run it thro
 
 ## Design
 
-The UI follows the hfps kit (violet palette, Inter, Phosphor icons, grouped pages), in `:core:designsystem`.
+The UI follows the hfps kit (violet palette, Inter, Phosphor icons, grouped pages), in `:core:designsystem`. The
+overlays (bubble, caption, cards) take any of the five hfps palettes, chosen in Appearance (`HfpsPalette`).
 Tokens and icons are generated, never edited by hand:
 
 ```sh
-python3 scripts/theme/convert_theme.py scripts/theme/theme.css --palette violet \
-  --package dev.hfps.lyrebird.designsystem.theme --object HfpsTokens \
-  --out android/core/designsystem/src/main/kotlin/dev/hfps/lyrebird/designsystem/theme/HfpsTokens.kt \
-  --res android/app/src/main/res
+scripts/theme/generate.sh            # the five palettes' tokens + HfpsPalettes.kt (+ window colours, violet)
 python3 scripts/icons/generate_icons.py --names scripts/icons/icons.txt \
   --package dev.hfps.lyrebird.designsystem.icons \
   --out android/core/designsystem/src/main/kotlin/dev/hfps/lyrebird/designsystem/icons
@@ -76,3 +74,11 @@ adb shell "run-as dev.hfps.lyrebird sh -c 'cat /data/local/tmp/test-input.wav > 
   covers only itself).
 - **Pasting shows the system's "pasted from your clipboard" notice** on Android 12+, and the dictated text stays
   on the clipboard.
+- **The service gets no focus or text events** (privacy: only window changes), so its node cache can go stale. Avoid
+  `rootInActiveWindow` and friends in hot paths: a cached tree makes `findFocus` return the wrong field.
+- **Gboard drops its window for about a second after a paste** (the clipboard chip): a dictation ends on keyboard
+  close only after 2.5 s, and the edit watch tolerates 3 s without focus.
+- **Chrome and WebViews ignore `ACTION_CUT`** on a selection: undo there selects the dictation, checks it, and sets
+  the exact expected text, only for fields that reported their whole text when the dictation went in.
+- **`uiautomator dump` disturbs the service's view of focus and the keyboard** while it runs; read logs instead when
+  testing undo and learning.

@@ -7,16 +7,18 @@ What talks to what. See the [top-level README](../README.md) for what the app do
 
 | File | Responsibility |
 |---|---|
-| `MainActivity.kt`, `Screens.kt` | The app: home (floating mic switch, permissions, settings list) and one screen per setting (transcription, Gemini key, vocabulary, mic and silence, memory, history). hfps grouped pages from `:core:designsystem`. |
-| `OverlayService.kt` | Foreground service (type `microphone`) that owns the overlays: the bubble, the live caption, the fallback card and the long-press menu. Shows the bubble only while the keyboard is open; loads and releases the offline model. |
-| `Overlays.kt` | The Compose overlays (caption, fallback card, menu) and the lifecycle owner a `ComposeView` needs outside an Activity. |
-| `LyrebirdAccessibilityService.kt` | Reports where the keyboard is (`TYPE_INPUT_METHOD` window) and inserts text: clipboard + `ACTION_PASTE` at the field's cursor, `ACTION_SET_TEXT` only as a checked fallback. |
+| `MainActivity.kt`, `Screens.kt` | The app: home (floating mic switch, permissions, settings list) and one screen per setting (transcription, Gemini key, mic and silence, appearance, dictionary, memory, history). hfps grouped pages from `:core:designsystem`. |
+| `OverlayService.kt` | Foreground service (type `microphone`) that owns the overlays: the bubble, the live caption, Undo, the learn prompt, the fallback card and the long-press menu. Shows the bubble only while the keyboard is open (not over lyrebird's own screens); loads and releases the offline model; inserts phrase by phrase, one at a time. |
+| `Overlays.kt` | The Compose overlays (bubble disc, caption, Undo, learn prompt, fallback card, menu) in the palette chosen for them, and the lifecycle owner a `ComposeView` needs outside an Activity. |
+| `LyrebirdAccessibilityService.kt` | Reports where the keyboard is (`TYPE_INPUT_METHOD` window) and inserts text: clipboard + `ACTION_PASTE` at the field's cursor, `ACTION_SET_TEXT` only as a checked fallback. Remembers the last insertion to undo it exactly, and watches its field for corrections. |
+| `Dictionary.kt` | Replacements and the user's words (JSON file), `applyReplacements` and `correctionsBetween` (the word diff that learns). |
+| `ShareActivity.kt`, `SharedAudio.kt`, `AudioDecoder.kt` | "Transcribe" in the share sheet: copies, decodes (MediaCodec) to 16 kHz mono, splits at pauses (VAD), transcribes in order, saves to history. |
 | `AudioRecorder.kt` | Mono 16 kHz PCM in 100 ms chunks, handed to the dictation as they arrive. |
-| `Dictation.kt` | One dictation: Silero VAD on every chunk (auto-stop and phrase splitting), phrases to the engine or audio to the live session, the final text. |
-| `TranscriptionEngine.kt` | The engine interface: `LocalTranscriptionEngine` (sherpa-onnx offline recognizer) and `GeminiCloudEngine` (`gemini-transcribe-1`). |
+| `Dictation.kt` | One dictation: Silero VAD on every chunk (phrase splitting, and a pause of the set length hands the text said so far over for insertion), phrases to the engine or audio to the live session, New line breaks. |
+| `TranscriptionEngine.kt` | The engine interface: `LocalTranscriptionEngine` (sherpa-onnx offline recognizer, one shared instance, Parakeet with hotwords) and `GeminiCloudEngine` (`gemini-transcribe-1`). |
 | `GeminiLiveSession.kt` | One streaming session with `gemini-transcribe-live-1` over the Live API WebSocket. |
 | `HistoryStore.kt`, `Wav.kt` | History as a JSON file, each entry with its WAV recording (kept 7 days). |
-| `EngineSettings.kt`, `BubbleSettings.kt`, `SelectedModel.kt` | Settings in SharedPreferences; the Gemini key encrypted with an Android Keystore AES key. |
+| `EngineSettings.kt`, `BubbleSettings.kt`, `SelectedModel.kt` | Settings in SharedPreferences (the overlays' palette, size, side and opacity in `BubbleSettings`); the Gemini key encrypted with an Android Keystore AES key. |
 | `EngineStats.kt` | Measured model memory, load time and transcription time for the Memory screen. |
 | `ModelCatalog.kt`, `ModelDownloader.kt`, `ModelDownloadService.kt` | The offline models and their one-time download. |
 
@@ -37,17 +39,18 @@ sequenceDiagram
     OS->>D: start (recorder streams 100 ms chunks)
     loop every chunk
         D->>D: Silero VAD
-        D->>E: phrase at each pause (offline, Transcribe 1) or audio (Live)
-        E-->>OS: caption text
+        D->>E: phrase at each short pause (offline, Transcribe 1) or audio (Live)
+        E-->>OS: caption text (dictionary applied)
+        opt a pause of the set length after speech
+            D-->>OS: text said since the last insertion
+            OS->>H: save (this dictation's entry)
+            OS->>AS: insertText (queued, one at a time), then Undo for 5 s
+        end
     end
-    D-->>OS: silence after speech (or tap) = stop
-    OS->>D: finish(whole recording)
-    D-->>OS: final text (redone in batch if a phrase or the live session failed)
-    OS->>H: save text + recording
-    OS->>AS: insertText
-    alt not inserted
-        OS->>U: fallback card (Copy, Insert again)
-    end
+    U->>OS: tap again (or keyboard closes, screen off)
+    OS->>D: finish: the last phrase
+    OS->>H: recording attached to the entry
+    AS-->>OS: corrections made in the dictated span (word diff) → ask once, or apply after two
 ```
 
 ## Insertion
@@ -73,6 +76,20 @@ The offline model (~680 MB in memory for Parakeet) loads on a background thread 
 released `UNLOAD_AFTER_MS` (2 minutes) after the last dictation or after the keyboard closes. A dictation started
 while it loads records anyway: phrases wait for the load. `LocalTranscriptionEngine` methods are synchronized; its
 `isReady` is not, so the main thread never waits on a load.
+
+## Undo and learning
+
+- Each insertion records the field, the text as pasted (spaces included) and where it starts. Undo selects exactly
+  that range, checks the selection took and the text is unchanged, then cuts it. Chrome and WebViews take the
+  selection but ignore `ACTION_CUT`; for a field that read exactly "old text + dictation" right after the paste
+  (so it reports all of its text), the expected text is set instead and checked. Anything else: a toast, and the
+  field is left alone.
+- The same field is read every 0.7 s while the dictation goes on and until 20 s pass without change (90 s at most)
+  after it ends. Phrases pasted right after each other grow one watched span, so the next phrase is never taken
+  for an edit. The last reading where the text around the span was unchanged is diffed word by word against what
+  was dictated (`correctionsBetween`): substitutions of up to three words become "heard → write" candidates.
+- A candidate seen once asks "Always replace X with Y?"; seen twice it applies by itself. Manual entries apply at
+  once.
 
 ## Touch gestures
 
