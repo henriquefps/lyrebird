@@ -1,6 +1,8 @@
 package dev.hfps.lyrebird
 
 import android.content.Context
+import android.os.Debug
+import android.os.SystemClock
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
@@ -10,31 +12,26 @@ import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.io.File
 
 /**
- * Owns the sherpa-onnx OfflineRecognizer instance for whichever model is
- * currently selected (see [SelectedModel]). Loaded lazily so app/service
- * startup isn't blocked on reading hundreds of MB of ONNX weights; stays
- * resident afterward for the process lifetime, same "load once,
- * transcribe repeatedly" shape as quill/parrot's engines.
+ * Owns the sherpa-onnx OfflineRecognizer for the selected model ([SelectedModel]). [OverlayService] loads it
+ * when the keyboard opens and releases it after a couple of idle minutes. Every method is synchronized: a
+ * preload, a phrase being transcribed and an idle unload can come from different threads.
  */
 class LocalTranscriptionEngine(private val context: Context) : TranscriptionEngine {
-    private var recognizer: OfflineRecognizer? = null
-    private var loadedModelId: String? = null
+    @Volatile private var recognizer: OfflineRecognizer? = null
+    @Volatile private var loadedModelId: String? = null
 
-    /** False both when nothing is loaded and when the loaded model no
-     * longer matches the current selection — the latter is what makes
-     * switching models transparent: callers already reload whenever this
-     * goes false (same path idle-unload uses), so a selection change made
-     * elsewhere is picked up on the very next recording. */
-    override val isReady: Boolean get() = recognizer != null && loadedModelId == SelectedModel.get(context).id
+    /** False when nothing is loaded or the loaded model is no longer the selected one. Never blocks on a load. */
+    override val isReady: Boolean
+        get() = recognizer != null && loadedModelId == SelectedModel.get(context).id
 
+    @Synchronized
     override fun load() {
         val selected = SelectedModel.get(context)
         if (recognizer != null && loadedModelId == selected.id) return
-        recognizer?.release()
-        recognizer = null
+        release()
 
         val modelDir = ModelDownloader.resolvedModelDir(context, selected)
-            ?: error("model not downloaded")
+            ?: error(context.getString(R.string.error_model_not_downloaded))
 
         val modelConfig = when (selected.type) {
             ModelType.NEMO_TRANSDUCER -> OfflineModelConfig(
@@ -66,12 +63,19 @@ class LocalTranscriptionEngine(private val context: Context) : TranscriptionEngi
             modelConfig = modelConfig,
             decodingMethod = "greedy_search",
         )
+        val heapBefore = Debug.getNativeHeapAllocatedSize()
+        val t0 = SystemClock.elapsedRealtime()
         recognizer = OfflineRecognizer(assetManager = null, config = config)
         loadedModelId = selected.id
+        EngineStats.modelLoaded = true
+        EngineStats.recordLoad(context, Debug.getNativeHeapAllocatedSize() - heapBefore, SystemClock.elapsedRealtime() - t0)
     }
 
+    @Synchronized
     override fun transcribe(samples: FloatArray): String {
+        load()
         val r = recognizer ?: error("engine not loaded")
+        val t0 = SystemClock.elapsedRealtime()
         val stream = r.createStream()
         try {
             stream.acceptWaveform(samples, TranscriptionEngine.SAMPLE_RATE)
@@ -79,12 +83,15 @@ class LocalTranscriptionEngine(private val context: Context) : TranscriptionEngi
             return r.getResult(stream).text.trim()
         } finally {
             stream.release()
+            EngineStats.recordTranscription(context, SystemClock.elapsedRealtime() - t0, samples.size)
         }
     }
 
+    @Synchronized
     override fun release() {
         recognizer?.release()
         recognizer = null
         loadedModelId = null
+        EngineStats.modelLoaded = false
     }
 }

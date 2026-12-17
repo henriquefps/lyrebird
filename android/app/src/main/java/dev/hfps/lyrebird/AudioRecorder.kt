@@ -2,23 +2,23 @@ package dev.hfps.lyrebird
 
 import android.Manifest
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import androidx.core.content.ContextCompat
-import java.io.ByteArrayOutputStream
+import java.io.File
 
 /**
- * Records mono 16kHz PCM16 while held, matching TranscriptionEngine's
- * expected input. Simple push-to-talk lifecycle: `start()` begins capture
- * on a background thread, `stop()` winds it down and returns everything
- * captured as normalized Float samples.
+ * Records mono 16 kHz PCM16. `start(onChunk)` captures on a background thread and hands every 100 ms chunk
+ * (normalized floats) to [onChunk] on that thread, for the live caption and silence detection; `stop()` returns
+ * the whole recording.
  */
 class AudioRecorder(private val context: Context) {
     private var audioRecord: AudioRecord? = null
     private var recordingThread: Thread? = null
-    private val buffer = ByteArrayOutputStream()
+    private val chunks = ArrayList<FloatArray>()
 
     @Volatile private var recording = false
 
@@ -26,25 +26,28 @@ class AudioRecorder(private val context: Context) {
         get() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
 
-    fun start() {
-        if (!hasPermission || recording) return
-        synchronized(buffer) { buffer.reset() }
+    /** False if the microphone could not be opened. */
+    fun start(onChunk: (FloatArray) -> Unit): Boolean {
+        if (!hasPermission || recording) return false
+        synchronized(chunks) { chunks.clear() }
+        testInput()?.let { return startFake(it, onChunk) }
 
-        val minBufSize = AudioRecord.getMinBufferSize(
-            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )
-        if (minBufSize <= 0) return
-
-        val record = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBufSize * 2,
-        )
+        val minBufSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minBufSize <= 0) return false
+        val record = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBufSize * 2, CHUNK_SAMPLES * 4),
+            )
+        } catch (e: SecurityException) {
+            return false
+        }
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             record.release()
-            return
+            return false
         }
 
         audioRecord = record
@@ -52,46 +55,66 @@ class AudioRecorder(private val context: Context) {
         record.startRecording()
 
         recordingThread = Thread {
-            val chunk = ByteArray(minBufSize)
+            val buf = ShortArray(CHUNK_SAMPLES)
             while (recording) {
-                val n = record.read(chunk, 0, chunk.size)
-                if (n > 0) {
-                    synchronized(buffer) { buffer.write(chunk, 0, n) }
-                }
+                val n = record.read(buf, 0, buf.size)
+                if (n <= 0) continue
+                val chunk = FloatArray(n) { buf[it] / 32768f }
+                synchronized(chunks) { chunks.add(chunk) }
+                onChunk(chunk)
             }
         }.apply { start() }
+        return true
     }
 
-    /** Stops capture and returns everything recorded as normalized Float32
-     * samples (-1f..1f). Safe to call even if `start()` never succeeded
-     * (e.g. missing permission) — just returns an empty array. */
+    /**
+     * Emulators have no usable microphone: a debuggable build plays `files/test-input.wav` (16 kHz mono PCM16,
+     * pushed with `adb shell run-as`) in real time instead, then silence. Absent on any real install.
+     */
+    private fun testInput(): ByteArray? {
+        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return null
+        return File(context.filesDir, "test-input.wav").takeIf { it.isFile }?.readBytes()
+    }
+
+    private fun startFake(wav: ByteArray, onChunk: (FloatArray) -> Unit): Boolean {
+        recording = true
+        recordingThread = Thread {
+            var offset = 44
+            while (recording) {
+                val n = minOf(CHUNK_SAMPLES, maxOf(0, (wav.size - offset) / 2))
+                val chunk = FloatArray(CHUNK_SAMPLES) { i ->
+                    if (i < n) ((wav[offset + 2 * i + 1].toInt() shl 8) or (wav[offset + 2 * i].toInt() and 0xFF)) / 32768f else 0f
+                }
+                offset += n * 2
+                synchronized(chunks) { chunks.add(chunk) }
+                onChunk(chunk)
+                Thread.sleep(100)
+            }
+        }.apply { start() }
+        return true
+    }
+
+    /** Stops capture and returns everything recorded. Safe to call when `start()` failed (empty array). */
     fun stop(): FloatArray {
         recording = false
-        recordingThread?.join(500)
+        recordingThread?.join(1000)
         recordingThread = null
-
         audioRecord?.let {
             runCatching { it.stop() }
             it.release()
         }
         audioRecord = null
-
-        val bytes = synchronized(buffer) { buffer.toByteArray() }
-        return pcm16ToFloat(bytes)
-    }
-
-    private fun pcm16ToFloat(bytes: ByteArray): FloatArray {
-        val samples = FloatArray(bytes.size / 2)
-        for (i in samples.indices) {
-            val lo = bytes[i * 2].toInt() and 0xFF
-            val hi = bytes[i * 2 + 1].toInt()
-            val sample = (hi shl 8) or lo
-            samples[i] = sample / 32768f
+        return synchronized(chunks) {
+            val out = FloatArray(chunks.sumOf { it.size })
+            var i = 0
+            chunks.forEach { c -> c.copyInto(out, i); i += c.size }
+            chunks.clear()
+            out
         }
-        return samples
     }
 
     companion object {
-        const val SAMPLE_RATE = 16000
+        const val SAMPLE_RATE = TranscriptionEngine.SAMPLE_RATE
+        const val CHUNK_SAMPLES = SAMPLE_RATE / 10
     }
 }

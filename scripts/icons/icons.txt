@@ -1,0 +1,54 @@
+# Phosphor icons of the app (kebab-case, one per line; regular and fill weights are generated).
+# Add a name and run: python3 scripts/icons/generate_icons.py --package <pkg>.designsystem.icons --out <icons dir>
+# The design-system templates need the first block; keep it.
+
+# Used by the templates (top bar back, row marks, choices, checklist, slider numeric input)
+arrow-left
+caret-right
+arrow-up-right
+check
+square
+check-square
+plus
+minus
+
+# Common starters
+caret-left
+caret-down
+caret-up
+x
+dots-three
+dots-three-vertical
+magnifying-glass
+gear
+info
+warning
+trash
+pencil-simple
+share-network
+copy
+sun
+moon
+circle-half
+translate
+
+# lyrebird
+microphone
+stop
+waveform
+clock-counter-clockwise
+memory
+sliders-horizontal
+sparkle
+key
+list-bullets
+cloud
+device-mobile
+keyboard
+arrow-clockwise
+power
+arrow-square-in
+download-simple
+check-circle
+warning-circle
+cpu

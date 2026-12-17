@@ -1,87 +1,80 @@
 # Architecture
 
-Component responsibilities and the runtime flows that connect them. See the
-[top-level README](../README.md) for *why* each piece exists and
-[android/README.md](README.md) for build/setup/stack — this doc is just the
-"what talks to what."
+What talks to what. See the [top-level README](../README.md) for what the app does and
+[android/README.md](README.md) for building it.
 
 ## Components
 
 | File | Responsibility |
 |---|---|
-| `MainActivity.kt` | Onboarding screen (Compose): permission checks, model download UI, history list. Starts/stops `OverlayService`. |
-| `OverlayService.kt` | Foreground service owning the floating bubble: the touch-gesture state machine, recording lifecycle, idle model unload. |
-| `AudioRecorder.kt` | Push-to-talk mic capture (`AudioRecord`, mono 16kHz PCM16 → normalized `FloatArray`). |
-| `TranscriptionEngine.kt` | Owns the sherpa-onnx `OfflineRecognizer` (Parakeet TDT v3, int8). Lazy-loaded, resident until released. |
-| `ModelDownloader.kt` | One-time download + extraction of the ~640MB model into the app's files dir. |
-| `LyrebirdAccessibilityService.kt` | Inserts text into whatever field is focused in the foreground app, via `ACTION_SET_TEXT`. Exposes itself as a singleton (`instance`) so `OverlayService` can reach it. |
-| `HistoryStore.kt` | Flat JSON file of past transcriptions (`org.json`, no database). |
+| `MainActivity.kt`, `Screens.kt` | The app: home (floating mic switch, permissions, settings list) and one screen per setting (transcription, Gemini key, vocabulary, mic and silence, memory, history). hfps grouped pages from `:core:designsystem`. |
+| `OverlayService.kt` | Foreground service (type `microphone`) that owns the overlays: the bubble, the live caption, the fallback card and the long-press menu. Shows the bubble only while the keyboard is open; loads and releases the offline model. |
+| `Overlays.kt` | The Compose overlays (caption, fallback card, menu) and the lifecycle owner a `ComposeView` needs outside an Activity. |
+| `LyrebirdAccessibilityService.kt` | Reports where the keyboard is (`TYPE_INPUT_METHOD` window) and inserts text: clipboard + `ACTION_PASTE` at the field's cursor, `ACTION_SET_TEXT` only as a checked fallback. |
+| `AudioRecorder.kt` | Mono 16 kHz PCM in 100 ms chunks, handed to the dictation as they arrive. |
+| `Dictation.kt` | One dictation: Silero VAD on every chunk (auto-stop and phrase splitting), phrases to the engine or audio to the live session, the final text. |
+| `TranscriptionEngine.kt` | The engine interface: `LocalTranscriptionEngine` (sherpa-onnx offline recognizer) and `GeminiCloudEngine` (`gemini-transcribe-1`). |
+| `GeminiLiveSession.kt` | One streaming session with `gemini-transcribe-live-1` over the Live API WebSocket. |
+| `HistoryStore.kt`, `Wav.kt` | History as a JSON file, each entry with its WAV recording (kept 7 days). |
+| `EngineSettings.kt`, `BubbleSettings.kt`, `SelectedModel.kt` | Settings in SharedPreferences; the Gemini key encrypted with an Android Keystore AES key. |
+| `EngineStats.kt` | Measured model memory, load time and transcription time for the Memory screen. |
+| `ModelCatalog.kt`, `ModelDownloader.kt`, `ModelDownloadService.kt` | The offline models and their one-time download. |
 
 ## Dictation flow
 
 ```mermaid
 sequenceDiagram
     participant U as User
+    participant AS as AccessibilityService
     participant OS as OverlayService
-    participant AR as AudioRecorder
-    participant TE as TranscriptionEngine
-    participant AS as LyrebirdAccessibilityService
-    participant HS as HistoryStore
+    participant D as Dictation
+    participant E as Engine / Live session
+    participant H as HistoryStore
 
-    U->>OS: hold bubble (150ms)
-    OS->>AR: start()
-    Note over AR: captures PCM16 on a<br/>background thread
-    U->>OS: release
-    OS->>AR: stop() → FloatArray samples
-    OS->>TE: transcribe(samples)  [background thread]
-    TE-->>OS: text
-    OS->>HS: add(text)
-    OS->>AS: insertText(text)
-    AS-->>OS: inserted? (true/false)
+    AS->>OS: keyboard open (top y)
+    OS->>OS: show bubble above it, preload offline model
+    U->>OS: tap bubble
+    OS->>D: start (recorder streams 100 ms chunks)
+    loop every chunk
+        D->>D: Silero VAD
+        D->>E: phrase at each pause (offline, Transcribe 1) or audio (Live)
+        E-->>OS: caption text
+    end
+    D-->>OS: silence after speech (or tap) = stop
+    OS->>D: finish(whole recording)
+    D-->>OS: final text (redone in batch if a phrase or the live session failed)
+    OS->>H: save text + recording
+    OS->>AS: insertText
     alt not inserted
-        OS->>U: toast "Couldn't insert…"
+        OS->>U: fallback card (Copy, Insert again)
     end
 ```
 
-`TranscriptionEngine.transcribe` and `AudioRecorder` capture both run off the
-main thread; `OverlayService` posts back to `mainHandler` to touch the
-bubble UI. If the model isn't loaded yet (`engine.isReady == false`),
-transcription fails fast with a caught exception rather than blocking.
+## Insertion
 
-## Touch gesture state machine
+`ACTION_SET_TEXT` replaces the whole field, and many fields (WebViews, Flutter, Compose, chat apps) report their
+text partially or not at all, so building "old text + dictation" from `node.text` lost what was there. lyrebird
+puts the text on the clipboard and sends `ACTION_PASTE` to the focused field, which inserts at its own cursor.
+Details that matter:
 
-`OverlayService.handleTouch` — one `View.OnTouchListener` driving five
-states:
-
-```mermaid
-stateDiagram-v2
-    [*] --> IDLE
-    IDLE --> PENDING: ACTION_DOWN
-    PENDING --> DRAGGING: move > 8dp before 150ms
-    PENDING --> RECORDING: held still 150ms
-    PENDING --> IDLE: ACTION_UP (tap) → submenu
-    DRAGGING --> IDLE: ACTION_UP → snap to edge
-    RECORDING --> CANCELLED: slide > 100dp sideways
-    RECORDING --> IDLE: ACTION_UP → transcribe
-    CANCELLED --> IDLE: recording discarded
-```
+- The paste is sent 250 ms after the clip is set: Chrome and WebViews learn about a new clip asynchronously and a
+  paste right away pastes nothing. If the field is unchanged afterwards, it pastes once more (safe: nothing was
+  inserted).
+- A WebView exposes its fields to accessibility only once its tree is built; the service touches the tree when the
+  keyboard opens and retries finding the focused field for 1.5 s.
+- A space is added before or after the dictation when the cursor touches a word.
+- `ACTION_SET_TEXT` is used only when paste is refused and the field reports a real cursor, and it is undone if the
+  old text did not survive.
+- Whatever happens, the text was saved to history first; a failure shows the fallback card.
 
 ## Model lifecycle
 
-`TranscriptionEngine` is loaded async on `OverlayService.onCreate` and again
-after every idle unload. `IDLE_UNLOAD_MS` (10 min since the last
-recording) releases the ONNX session to free RAM; the bubble's resting
-color (`COLOR_IDLE` vs `COLOR_UNLOADED`) reflects `engine.isReady` live.
-Loading is idempotent (`load()` no-ops if already loaded), so a recording
-that starts while a reload is in flight just waits for the existing load
-rather than double-loading.
+The offline model (~680 MB in memory for Parakeet) loads on a background thread when the keyboard opens and is
+released `UNLOAD_AFTER_MS` (2 minutes) after the last dictation or after the keyboard closes. A dictation started
+while it loads records anyway: phrases wait for the load. `LocalTranscriptionEngine` methods are synchronized; its
+`isReady` is not, so the main thread never waits on a load.
 
-## Text insertion edge case
+## Touch gestures
 
-`LyrebirdAccessibilityService.insertText` treats a focused node's `.text`
-as a placeholder — and inserts at the start instead of appending to it —
-when either `isShowingHintText`/`hintText` says so, **or** the node reports
-no valid cursor selection despite non-empty text (some apps, e.g.
-WhatsApp's composer, draw a custom placeholder as literal text without
-using Android's hint mechanism at all; a field with real typed content
-always has a valid selection, one without one doesn't).
+`OverlayService.handleTouch`: a tap starts or stops; moving past 10 dp drags (on release it snaps to the nearest
+edge and remembers the side and the height above the keyboard); holding 500 ms without moving opens the menu.
