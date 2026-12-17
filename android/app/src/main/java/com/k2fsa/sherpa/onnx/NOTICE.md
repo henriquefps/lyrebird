@@ -15,3 +15,9 @@ JNI native-method resolution is name-based and baked into the compiled
 
 The rest of this app, everything under `dev.hfps.lyrebird`, is licensed
 under GPLv3 — see the repository root `LICENSE`.
+
+`Vad.kt` comes from the same sherpa-onnx release as the native libraries (v1.13.4, `sherpa-onnx/kotlin-api/`),
+unmodified.
+
+`app/src/main/assets/silero_vad.onnx` is the Silero VAD model ([snakers4/silero-vad](https://github.com/snakers4/silero-vad)),
+MIT licence, as redistributed by the sherpa-onnx project.
