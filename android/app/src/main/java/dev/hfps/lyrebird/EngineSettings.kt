@@ -13,7 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 enum class EngineMode { LOCAL, CLOUD }
 
 /**
- * Which engine is active, the Gemini model, its custom vocabulary and the API key. The key is stored encrypted
+ * Which engine is active, the Gemini model and the API key. The key is stored encrypted
  * with an Android Keystore key (AES-GCM), so it is unreadable outside this app and never leaves in a backup.
  */
 object EngineSettings {
@@ -24,7 +24,6 @@ object EngineSettings {
     private const val KEY_MODEL = "gemini_model"
     private const val KEY_VOCABULARY = "gemini_vocabulary"
     private const val KEYSTORE_ALIAS = "lyrebird-gemini-key"
-    const val MAX_VOCABULARY = 1000
 
     @Volatile private var cachedKey: String? = null
 
@@ -62,16 +61,9 @@ object EngineSettings {
 
     fun setModel(context: Context, model: String) = prefs(context).edit().putString(KEY_MODEL, model).apply()
 
-    /** Terms Gemini should recognise (names, jargon), one per line in settings. */
-    fun vocabulary(context: Context): List<String> = parseVocabulary(prefs(context).getString(KEY_VOCABULARY, "") ?: "")
-
-    fun vocabularyText(context: Context): String = vocabulary(context).joinToString("\n")
-
-    fun setVocabulary(context: Context, text: String) =
-        prefs(context).edit().putString(KEY_VOCABULARY, parseVocabulary(text).joinToString("\n")).apply()
-
-    fun parseVocabulary(text: String): List<String> =
-        text.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_VOCABULARY)
+    /** The Gemini vocabulary of older versions (one term per line); [Dictionary] takes it over on first use. */
+    fun legacyVocabulary(context: Context): List<String> =
+        cleanWords(prefs(context).getString(KEY_VOCABULARY, "").orEmpty().lines())
 
     private fun secretKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

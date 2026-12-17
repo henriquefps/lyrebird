@@ -8,6 +8,7 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -50,10 +51,49 @@ object ModelDownloader {
             hit.deleteRecursively()
             return null
         }
+        // A file gone missing since (native code would crash on it): not downloaded, so Transcription offers the
+        // download again, which replaces this dir.
+        if (model.requiredFiles.any { File(hit, it).length() == 0L }) return null
         return hit
     }
 
     fun isDownloaded(context: Context, model: ModelInfo): Boolean = resolvedModelDir(context, model) != null
+
+    /**
+     * Older downloads of Parakeet have no `bpe.vocab`, which hotwords need. Fetches just that file (117 KB, not the
+     * whole model) into [dir], keeping it only if its SHA-256 matches. False when offline or on any mismatch.
+     */
+    fun fetchBpeVocab(model: ModelInfo, dir: File): Boolean {
+        val url = model.bpeVocabUrl ?: return false
+        val target = File(dir, BPE_VOCAB)
+        val part = File(dir, "$BPE_VOCAB.part")
+        return runCatching {
+            val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                val bytes = response.body!!.bytes()
+                val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+                if (sha != model.bpeVocabSha256) throw IOException("bpe.vocab checksum mismatch")
+                part.writeBytes(bytes)
+                if (!part.renameTo(target)) throw IOException("could not save bpe.vocab")
+            }
+            true
+        }.getOrElse {
+            part.delete()
+            false
+        }
+    }
+
+    /**
+     * Deletes what older builds left under `models/` and nothing reads any more: every entry that is not a catalog
+     * model's own `models/<id>/` root (an old layout kept a second full copy of Parakeet, ~640 MB, directly there).
+     */
+    fun pruneStale(context: Context) {
+        val ids = ModelCatalog.ALL.map { it.id }.toSet()
+        modelsRoot(context).listFiles()?.filter { it.name !in ids }?.forEach { it.deleteRecursively() }
+    }
+
+    const val BPE_VOCAB = "bpe.vocab"
 
     /** `onProgress` receives 0f..1f for the download; extraction of an
      * int8 model is fast enough not to need its own progress.

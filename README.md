@@ -4,12 +4,23 @@ Dictation for Android that works in any app, next to the keyboard you already us
 small mic appears just above it. Tap it, speak, and the text is pasted where your cursor is. Named for the bird
 famous for repeating what it hears.
 
-- **Tap to talk.** Tap to start, tap again to stop, or just pause: a short silence ends the dictation by itself
-  (on-device voice activity detection). Drag the mic to move it; long-press it for the menu.
+- **Tap to talk, pause to insert.** Tap to start. Each pause puts what you said at the cursor and the mic keeps
+  listening, so you can stop to think. It stops when you tap it again, the keyboard closes or the screen turns off.
+  Drag the mic to move it; long-press it for the menu.
 - **Only while you type.** The mic shows only while the soft keyboard is on screen, so it is never in the way
   of a video or a game, and cannot be pressed by accident.
-- **Live caption.** While you speak, a caption above the mic shows what has been understood so far.
-- **Never loses text.** Every dictation is saved to history before it is inserted. If a field does not take the
+- **Live caption with buttons.** While you speak, a caption above the mic shows the phrase not inserted yet, with
+  **New line** (a line break between what you said and what comes next) and **Cancel** (drop it and stop).
+- **Undo.** After each phrase goes in, Undo shows next to the mic for 5 seconds (and stays in the mic's menu while
+  that field has focus). It removes exactly that phrase, or says it cannot and leaves the field alone.
+- **A dictionary that learns.** Replacements ("heard → write", whole words, any case) apply to every engine, live
+  caption included, and your words (names, acronyms, jargon) go to Gemini as vocabulary and to Parakeet as
+  hotwords. When you correct dictated words, lyrebird asks once whether to always replace them; the same fix made
+  twice applies by itself.
+- **Transcribe shared audio.** Share a voice note (WhatsApp's Opus), m4a, mp3 or wav to lyrebird: it is
+  transcribed on the phone, split at pauses, with Copy and Share, and kept in history. Several files go in order.
+- **Your colours.** The mic, caption and cards take any of the five hfps palettes, three sizes, either side.
+- **Never loses text.** Every phrase is saved to history before it is inserted. If a field does not take the
   text, a card keeps it on screen with Copy and Insert again. Recordings are kept for 7 days.
 - **Inserts, never replaces.** The text is pasted at the field's own cursor, so what the field already had stays.
 
@@ -20,7 +31,8 @@ famous for repeating what it hears.
 | Where | On the phone, [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Gemini API, with your own key |
 | Model | Parakeet TDT v3 int8 (Portuguese, English and 23 other European languages, mixed); Whisper Turbo for Korean | `gemini-transcribe-live-1` (word by word, about US$0.38/h) or `gemini-transcribe-1` (phrase by phrase, about US$0.19/h) |
 | Live caption | Phrase by phrase: each phrase is transcribed as soon as you pause | Word by word with Transcribe Live 1 |
-| Extras | Free, private, no internet after the one-time download (about 640 MB) | Smart transcription (filler words and false starts removed), custom vocabulary (up to 1,000 terms) |
+| Your words | Hotwords (modified beam search, about 9 % slower than greedy) | Custom vocabulary (up to 1,000 terms) |
+| Extras | Free, private, no internet after the one-time download (about 640 MB) | Smart transcription (filler words and false starts removed) |
 
 Any dictation kept in history can be redone with Gemini (Transcribe 1) while its recording is still there.
 
@@ -43,7 +55,9 @@ the keyboard closes. The app shows what it costs on your phone (memory, load tim
 - History and recordings live in the app's private storage. Recordings are deleted after 7 days; Clear history
   deletes everything.
 - The accessibility service listens only to window changes (to know when the keyboard is open) and acts only when
-  you dictate: it pastes the text into the focused field.
+  you dictate: it pastes the text into the focused field, and reads that one field for up to a minute and a half
+  after the dictation ends, to undo it and to learn your corrections. Nothing it reads leaves the phone.
+- Shared audio is copied to the app's cache only while it is transcribed.
 
 ## Repo layout
 

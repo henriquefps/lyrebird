@@ -2,14 +2,14 @@
 <resources>
     <!-- Every string has its pt-BR twin in values-pt-rBR/strings.xml. -->
     <string name="app_name" translatable="false">lyrebird</string>
-    <string name="accessibility_service_description">Lets lyrebird see when the keyboard is open, to show the floating mic only then, and paste the text you dictate into the field you are typing in. It does not read your screen or record what you type.</string>
+    <string name="accessibility_service_description">Lets lyrebird see when the keyboard is open, to show the floating mic only then, and paste the text you dictate into the field you are typing in. After a dictation it reads that one field for up to a minute, to undo it and to learn the corrections you make to it. It does not read the rest of your screen or keep what you type.</string>
 
     <!-- Home -->
     <string name="home_intro">Dictate into any app: tap the mic above the keyboard, speak, and the text goes where your cursor is.</string>
     <string name="home_group_mic">Floating mic</string>
     <string name="home_mic_switch">Floating mic</string>
     <string name="home_mic_switch_subtitle">Shows above the keyboard while you type, in any app</string>
-    <string name="home_mic_footnote">Tap the mic to start and again to stop. A pause also stops it. Long-press it for the menu.</string>
+    <string name="home_mic_footnote">Tap the mic to start. Each pause puts what you said at the cursor, and it keeps listening until you tap it again. Long-press it for the menu.</string>
     <string name="home_mic_footnote_not_ready">Grant the three permissions and set up the engine first.</string>
     <string name="home_group_permissions">Permissions</string>
     <string name="perm_mic">Microphone</string>
@@ -26,7 +26,6 @@
     <string name="screen_memory">Memory and battery</string>
     <string name="screen_history">History</string>
     <string name="screen_api_key">Gemini API key</string>
-    <string name="screen_vocabulary">Vocabulary</string>
     <string name="engine_value_offline">%1$s</string>
     <string name="engine_value_gemini_live">Gemini Live</string>
     <string name="engine_value_gemini_batch">Gemini</string>
@@ -38,7 +37,7 @@
     <string name="engine_offline">Offline, on this phone</string>
     <string name="engine_offline_detail">Private and free, works without internet. The caption fills in phrase by phrase, at each pause.</string>
     <string name="engine_gemini">Gemini, in the cloud</string>
-    <string name="engine_gemini_detail">Cleans up filler words and false starts, and recognises your vocabulary. Needs internet and your own API key.</string>
+    <string name="engine_gemini_detail">Cleans up filler words and false starts, and gets the words in your dictionary right. Needs internet and your own API key.</string>
     <string name="engine_group_model">Offline model</string>
     <string name="engine_model_footnote">Downloaded once over the internet; after that nothing you say leaves the phone.</string>
     <string name="model_parakeet_description">Portuguese, English and 23 other European languages, mixed in one dictation</string>
@@ -58,28 +57,21 @@
     <string name="engine_group_gemini_setup">Gemini setup</string>
     <string name="api_key_set">Saved</string>
     <string name="api_key_missing">Not set</string>
-    <plurals name="vocabulary_terms">
-        <item quantity="one">%1$d term</item>
-        <item quantity="other">%1$d terms</item>
-    </plurals>
     <string name="api_key_intro">Your own key from aistudio.google.com/apikey. Gemini bills it for the audio you send.</string>
     <string name="api_key_footnote">Stored encrypted on this phone and sent only to the Gemini API.</string>
-    <string name="vocabulary_intro">Names and terms Gemini should get right, one per line: people, products, jargon. Gemini takes no other instructions.</string>
-    <string name="vocabulary_field">One term per line</string>
-    <string name="vocabulary_footnote">%1$d of %2$d terms. Used by both Gemini models; the offline model ignores it.</string>
 
     <!-- Bubble -->
-    <string name="bubble_intro">When the mic stops listening and how it looks while it waits.</string>
+    <string name="bubble_intro">When the mic stops listening, how it looks, and its gestures.</string>
     <string name="bubble_group_listening">Listening</string>
-    <string name="bubble_silence">Stop after a pause of</string>
-    <string name="bubble_silence_footnote">Once you have spoken, this much silence ends the dictation and inserts the text. Tap the mic to stop sooner. With no speech at all it stops after 8 seconds.</string>
+    <string name="bubble_silence">Insert after a pause of</string>
+    <string name="bubble_silence_footnote">Once you have spoken, a pause this long puts the phrase in the field; the mic keeps listening. It stops when you tap it, the keyboard closes or the screen turns off.</string>
     <string name="bubble_group_opacity">Opacity</string>
     <string name="bubble_opacity_ready">Ready</string>
     <string name="bubble_opacity_unloaded">Model loading or released</string>
     <string name="bubble_opacity_footnote">How see-through the mic is while it waits. It is always solid while recording.</string>
     <string name="bubble_group_gestures">Gestures</string>
     <string name="gesture_tap">Tap</string>
-    <string name="gesture_tap_value">Start or stop</string>
+    <string name="gesture_tap_value">Start or stop listening</string>
     <string name="gesture_drag">Drag</string>
     <string name="gesture_drag_value">Move it</string>
     <string name="gesture_long_press">Long press</string>
@@ -129,7 +121,7 @@
     <string name="bubble_description">lyrebird mic</string>
     <string name="caption_listening">Listening</string>
     <string name="caption_finishing">Finishing</string>
-    <string name="caption_hint">Speak; the text shows up here.</string>
+    <string name="caption_hint">Speak; each phrase goes in when you pause.</string>
     <string name="fallback_title">Not inserted</string>
     <string name="fallback_body">This field did not take the text. It is saved in history. Tap a field and insert again, or copy it.</string>
     <string name="menu_history">History</string>
@@ -150,9 +142,82 @@
     <string name="toast_accessibility_off">Turn on lyrebird in Accessibility first</string>
     <string name="error_no_api_key">No Gemini API key: add one in lyrebird</string>
     <string name="error_model_not_downloaded">The offline model is not downloaded</string>
+    <string name="error_model_invalid">The offline model could not be loaded. Download it again in Transcription.</string>
     <string name="notification_channel">Floating mic</string>
     <string name="notification_text">The mic shows above the keyboard while you type</string>
     <string name="download_channel">Model downloads</string>
     <string name="download_title">Downloading %1$s</string>
     <string name="download_busy">A download is already running</string>
+
+    <!-- Appearance -->
+    <string name="screen_appearance">Appearance</string>
+    <string name="appearance_row_subtitle">Colour, size, side and opacity of the mic and its caption</string>
+    <string name="appearance_intro">How the mic, the live caption and the cards over other apps look. The app itself stays violet; light or dark follows the system.</string>
+    <string name="appearance_group_preview">Preview</string>
+    <string name="appearance_group_palette">Colour</string>
+    <string name="appearance_palette_footnote">The hfps palettes. Each keeps text readable in light and dark.</string>
+    <string name="appearance_group_bubble">Size and side</string>
+    <string name="appearance_bubble_footnote">You can also drag the mic to the other side; it remembers where you drop it.</string>
+    <string name="palette_blue">Blue</string>
+    <string name="palette_olive">Olive</string>
+    <string name="palette_violet">Violet</string>
+    <string name="palette_rose">Rose</string>
+    <string name="palette_graphite">Graphite</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="side_left">Left</string>
+    <string name="side_right">Right</string>
+    <string name="preview_caption">Meet me at the station at six</string>
+    <string name="gestures_footnote">While recording, the caption has New line and Cancel. After the text goes in, Undo shows next to the mic for a few seconds.</string>
+
+    <!-- Dictation buttons, undo, learning -->
+    <string name="caption_new_line">New line</string>
+    <string name="action_undo">Undo</string>
+    <string name="menu_undo">Undo the last dictation</string>
+    <string name="toast_discarded">Dictation discarded</string>
+    <string name="toast_undo_failed">Could not undo safely, so the field was left as it is</string>
+    <string name="learn_title">Dictionary</string>
+    <string name="learn_question">Always replace “%1$s” with “%2$s”?</string>
+    <string name="learn_always">Always</string>
+    <string name="learn_not_now">Not now</string>
+    <string name="toast_learned">Learned: %1$s → %2$s</string>
+
+    <!-- Dictionary -->
+    <string name="screen_dictionary">Dictionary</string>
+    <string name="dictionary_intro">Fixes for words the engines get wrong, and the words you use that they should know. The same for offline and Gemini.</string>
+    <string name="dictionary_group_replacements">Replacements</string>
+    <string name="dictionary_replacements_footnote">Whole words, any case, applied to every dictation and shared audio, live caption included. When you correct dictated words, lyrebird asks once; if you make the same fix twice it applies by itself.</string>
+    <string name="dictionary_group_words">Your words</string>
+    <string name="dictionary_words_footnote">Names, acronyms and jargon, up to %1$d. Gemini gets them as vocabulary and the offline Parakeet model as hotwords.</string>
+    <string name="dictionary_add_replacement">Add a replacement</string>
+    <string name="dictionary_add_word">Add words</string>
+    <string name="replacement_value">%1$s → %2$s</string>
+    <string name="replacement_manual">Added by you</string>
+    <string name="replacement_learned">Learned, applies</string>
+    <string name="replacement_pending">Learned once, applies after one more time; save it to apply now</string>
+    <string name="replacement_edit_title">Replacement</string>
+    <string name="replacement_sheet_subtitle">When the engine writes the first, lyrebird writes the second.</string>
+    <string name="replacement_heard">Heard</string>
+    <string name="replacement_write">Write</string>
+    <string name="word_edit_title">Word</string>
+    <string name="word_add_subtitle">One per line: people, products, acronyms.</string>
+    <string name="word_edit_subtitle">Spell it the way you want it written.</string>
+    <string name="word_field">Word or phrase</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_share">Share</string>
+
+    <!-- Shared audio -->
+    <string name="share_label">Transcribe</string>
+    <string name="screen_shared">Shared audio</string>
+    <string name="shared_intro">Transcribed with %1$s, in the order shared, and saved to history. You can leave this screen; it keeps going.</string>
+    <string name="shared_empty">Share an audio file or voice note to lyrebird to transcribe it</string>
+    <string name="shared_waiting">Waiting</string>
+    <string name="shared_decoding">Reading the audio</string>
+    <string name="shared_transcribing">Transcribing, part %1$d of %2$d</string>
+    <string name="shared_done">Done, saved to history</string>
+    <string name="shared_failed">Could not transcribe: %1$s</string>
+    <string name="shared_no_speech">No speech found</string>
+    <string name="history_shared">%1$s, from shared audio</string>
+    <string name="toast_incomplete">Part of the dictation could not be transcribed; the recording is in history</string>
 </resources>

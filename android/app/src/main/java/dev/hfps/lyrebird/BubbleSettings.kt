@@ -1,8 +1,12 @@
 package dev.hfps.lyrebird
 
 import android.content.Context
+import dev.hfps.lyrebird.designsystem.theme.HfpsPalette
 
-/** The bubble's look and behaviour: resting opacity, when silence ends a dictation, and where it sits. */
+/**
+ * The overlays' look (palette, bubble size, resting opacity) and behaviour: when silence ends a dictation, and
+ * where the bubble sits. The app itself stays violet; the palette is only for the bubble, caption and cards.
+ */
 object BubbleSettings {
     private const val PREFS_NAME = "lyrebird"
     private const val KEY_IDLE_OPACITY = "bubble_idle_opacity"
@@ -10,6 +14,12 @@ object BubbleSettings {
     private const val KEY_SILENCE_MS = "bubble_silence_ms"
     private const val KEY_RIGHT = "bubble_right"
     private const val KEY_ABOVE_KEYBOARD = "bubble_above_keyboard_px"
+    private const val KEY_PALETTE = "overlay_palette"
+    private const val KEY_SIZE_DP = "bubble_size_dp"
+
+    /** Bubble diameters offered (small, medium, large), in dp. */
+    val SIZES_DP = listOf(44, 52, 60)
+    const val DEFAULT_SIZE_DP = 52
 
     const val DEFAULT_IDLE_OPACITY = 0.9f
     const val DEFAULT_UNLOADED_OPACITY = 0.6f
@@ -38,4 +48,11 @@ object BubbleSettings {
     fun aboveKeyboardPx(context: Context, default: Int): Int = prefs(context).getInt(KEY_ABOVE_KEYBOARD, default)
     fun setPosition(context: Context, right: Boolean, aboveKeyboardPx: Int) =
         prefs(context).edit().putBoolean(KEY_RIGHT, right).putInt(KEY_ABOVE_KEYBOARD, aboveKeyboardPx).apply()
+    fun setRight(context: Context, right: Boolean) = prefs(context).edit().putBoolean(KEY_RIGHT, right).apply()
+
+    fun palette(context: Context): HfpsPalette = HfpsPalette.fromId(prefs(context).getString(KEY_PALETTE, null))
+    fun setPalette(context: Context, palette: HfpsPalette) = prefs(context).edit().putString(KEY_PALETTE, palette.id).apply()
+
+    fun sizeDp(context: Context): Int = prefs(context).getInt(KEY_SIZE_DP, DEFAULT_SIZE_DP).takeIf { it in SIZES_DP } ?: DEFAULT_SIZE_DP
+    fun setSizeDp(context: Context, dp: Int) = prefs(context).edit().putInt(KEY_SIZE_DP, dp).apply()
 }

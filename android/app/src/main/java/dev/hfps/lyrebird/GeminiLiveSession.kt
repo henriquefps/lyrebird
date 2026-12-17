@@ -13,11 +13,12 @@ import java.util.concurrent.TimeUnit
 
 /**
  * One streaming dictation with `gemini-transcribe-live-1` over the Live API WebSocket: audio goes up in 100 ms
- * chunks, interim words come back while the user speaks ([onCaption]) and a finalized transcript per turn.
+ * chunks, interim words come back while the user speaks ([onCaption], with the finalized text so far) and a
+ * finalized transcript per turn.
  * [finish] ends the stream and returns the whole text; it throws if the session failed, and the caller then
  * falls back to batch transcription of the recording, so nothing is lost.
  */
-class GeminiLiveSession(context: Context, private val onCaption: (String) -> Unit) {
+class GeminiLiveSession(context: Context, private val onCaption: (finals: String, interim: String) -> Unit) {
     private val finals = StringBuilder()
     private var interim = ""
     private val pending = ArrayList<String>() // audio sent before the setup completed
@@ -29,7 +30,7 @@ class GeminiLiveSession(context: Context, private val onCaption: (String) -> Uni
 
     init {
         val transcription = JSONObject().put("languageCodes", JSONArray()).put("mode", "SMART")
-        val vocabulary = EngineSettings.vocabulary(context)
+        val vocabulary = Dictionary.words(context)
         if (vocabulary.isNotEmpty()) transcription.put("customVocabulary", JSONArray(vocabulary))
         val setup = JSONObject().put(
             "setup",
@@ -92,6 +93,9 @@ class GeminiLiveSession(context: Context, private val onCaption: (String) -> Uni
         socket.cancel()
     }
 
+    /** The session dropped (the caller transcribes the audio in batch instead). */
+    val failed: Boolean get() = failure != null
+
     private fun handle(m: JSONObject) {
         val caption = synchronized(this) {
             if (m.has("setupComplete")) {
@@ -108,9 +112,9 @@ class GeminiLiveSession(context: Context, private val onCaption: (String) -> Uni
                 if (ended) done.countDown()
             }
             if (content.optBoolean("generationComplete") && ended) done.countDown()
-            (finals.toString() + " " + interim.trim()).trim()
+            finals.toString().trim() to interim.trim()
         }
-        onCaption(caption)
+        onCaption(caption.first, caption.second)
     }
 
     /** Finals arrive per turn; in Smart mode they may instead be the whole session so far, which replaces. */

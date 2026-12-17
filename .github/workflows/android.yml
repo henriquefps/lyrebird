@@ -17,10 +17,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Design tokens and icons are up to date
         run: |
-          python3 scripts/theme/convert_theme.py scripts/theme/theme.css --palette violet \
-            --package dev.hfps.lyrebird.designsystem.theme --object HfpsTokens \
-            --out android/core/designsystem/src/main/kotlin/dev/hfps/lyrebird/designsystem/theme/HfpsTokens.kt \
-            --res android/app/src/main/res --check
+          scripts/theme/generate.sh --check
           python3 scripts/icons/generate_icons.py --names scripts/icons/icons.txt \
             --package dev.hfps.lyrebird.designsystem.icons \
             --out android/core/designsystem/src/main/kotlin/dev/hfps/lyrebird/designsystem/icons --check
