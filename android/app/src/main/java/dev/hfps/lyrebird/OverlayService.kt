@@ -159,7 +159,10 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 24
+            // Same dp(24) margin snapToEdge() uses — this used to be a raw
+            // 24px, which reads as a much thinner margin than post-drag on
+            // any screen denser than 1x.
+            x = dp(24)
             y = 300
         }
 
@@ -339,8 +342,16 @@ class OverlayService : Service() {
         }.start()
     }
 
+    /** Also sets the bubble's resting opacity from [BubbleSettings] —
+     * IDLE/UNLOADED get whatever the user configured, RECORDING/
+     * TRANSCRIBING always stay fully opaque since those need to be seen. */
     private fun setBubbleColor(color: Int) {
         (bubble.background as? GradientDrawable)?.setColor(color)
+        bubble.alpha = when (color) {
+            COLOR_IDLE -> BubbleSettings.idleOpacity(this)
+            COLOR_UNLOADED -> BubbleSettings.unloadedOpacity(this)
+            else -> 1f
+        }
     }
 
     private fun showToast(message: String) {

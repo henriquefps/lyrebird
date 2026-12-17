@@ -35,6 +35,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
 
@@ -150,6 +152,8 @@ private fun HomeScreen(
     var engineMode by remember { mutableStateOf(EngineSettings.mode(context)) }
     var savedApiKey by remember { mutableStateOf(EngineSettings.apiKey(context)) }
     var savedModel by remember { mutableStateOf(EngineSettings.model(context)) }
+    var idleOpacity by remember { mutableStateOf(BubbleSettings.idleOpacity(context)) }
+    var unloadedOpacity by remember { mutableStateOf(BubbleSettings.unloadedOpacity(context)) }
 
     val selectedModelDownloaded = modelStates[selectedModelId]?.downloaded == true
     val localReady = engineMode == EngineMode.LOCAL && selectedModelDownloaded
@@ -212,6 +216,24 @@ private fun HomeScreen(
             HorizontalDivider()
         }
 
+        Text("Bubble", style = MaterialTheme.typography.titleMedium)
+        OpacitySlider(
+            label = "Opacity when idle",
+            value = idleOpacity,
+            onChange = { idleOpacity = it; BubbleSettings.setIdleOpacity(context, it) },
+        )
+        OpacitySlider(
+            label = "Opacity when model unloaded",
+            value = unloadedOpacity,
+            onChange = { unloadedOpacity = it; BubbleSettings.setUnloadedOpacity(context, it) },
+        )
+        Text(
+            "Always fully opaque while recording or transcribing. Takes effect next time the bubble changes state.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+
+        HorizontalDivider()
+
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onStartOverlay, enabled = allReady) { Text("Start floating mic") }
             OutlinedButton(onClick = onStopOverlay) { Text("Stop") }
@@ -259,6 +281,14 @@ private fun PermissionRow(label: String, granted: Boolean, onRequest: () -> Unit
         if (!granted) {
             TextButton(onClick = onRequest) { Text("Grant") }
         }
+    }
+}
+
+@Composable
+private fun OpacitySlider(label: String, value: Float, onChange: (Float) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("$label: ${(value * 100).roundToInt()}%")
+        Slider(value = value, onValueChange = onChange, valueRange = BubbleSettings.OPACITY_RANGE)
     }
 }
 
