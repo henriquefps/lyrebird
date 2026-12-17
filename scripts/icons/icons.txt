@@ -52,3 +52,8 @@ download-simple
 check-circle
 warning-circle
 cpu
+arrow-counter-clockwise
+key-return
+book-open-text
+file-audio
+palette
