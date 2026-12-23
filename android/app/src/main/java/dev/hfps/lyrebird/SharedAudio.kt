@@ -81,7 +81,7 @@ object SharedAudio {
         if (!more && !OverlayService.keyboardOpen && !LyrebirdIme.shown) LocalTranscriptionEngine.shared(context).release()
     }
 
-    /** Speech only, cut at pauses (parts of at most 20 s), as dictation does phrase by phrase. */
+    /** Speech only, cut at pauses, as dictation does phrase by phrase. */
     private fun splitAtPauses(context: Context, samples: FloatArray): List<FloatArray> {
         val vad = Dictation.newVad(context)
         val parts = ArrayList<FloatArray>()
