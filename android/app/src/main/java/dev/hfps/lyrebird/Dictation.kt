@@ -44,7 +44,10 @@ class Dictation(
     private var committed = 0 // live: how much of [finals] is inserted
 
     @Volatile private var samplesSeen = 0L
-    private val recent = FloatArray(RECENT_SAMPLES) // the last seconds heard (ring, by sample position), for the pre-roll
+    private var recent = FloatArray(0) // the last second heard, for the pre-roll
+    private var beforePhrase = FloatArray(0) // [recent] when the phrase being said was detected: a phrase has no length limit
+    private var beforePhraseEnd = 0L // sample position where [beforePhrase] ends
+    private var inPhrase = false
     @Volatile var incomplete = false // a phrase could not be transcribed (the recording is kept in history)
         private set
     @Volatile private var liveDropped = false
@@ -60,10 +63,16 @@ class Dictation(
         live?.sendAudio(chunk)
         if (live != null) synchronized(lock) { audio.add(chunk) }
         synchronized(vad) {
-            chunk.forEachIndexed { i, x -> recent[((samplesSeen + i) % RECENT_SAMPLES).toInt()] = x }
+            recent = (recent + chunk).let { it.copyOfRange(maxOf(0, it.size - RECENT_SAMPLES), it.size) }
             vad.acceptWaveform(chunk)
             samplesSeen += chunk.size
-            if (vad.isSpeechDetected()) {
+            val speaking = vad.isSpeechDetected()
+            if (speaking && !inPhrase) {
+                beforePhrase = recent
+                beforePhraseEnd = samplesSeen
+            }
+            inPhrase = speaking
+            if (speaking) {
                 speechSincePhrase = true
                 lastSpeechAt = samplesSeen
             }
@@ -178,9 +187,8 @@ class Dictation(
             val segment = vad.front()
             vad.pop()
             if (live == null) {
-                val start = segment.start.toLong()
-                val from = maxOf(start - PRE_ROLL_SAMPLES, samplesSeen - RECENT_SAMPLES, 0L)
-                val preRoll = FloatArray((start - from).toInt()) { recent[((from + it) % RECENT_SAMPLES).toInt()] }
+                val start = (segment.start - (beforePhraseEnd - beforePhrase.size)).toInt().coerceIn(0, beforePhrase.size)
+                val preRoll = beforePhrase.copyOfRange(maxOf(0, start - PRE_ROLL_SAMPLES), start)
                 transcribing.incrementAndGet()
                 worker.execute { transcribePhrase(preRoll + segment.samples) }
                 pendingChanged()
@@ -208,7 +216,10 @@ class Dictation(
     }
 
     companion object {
-        /** Silero VAD as dictation uses it: phrases end at a short pause and last at most [MAX_PHRASE_S]. */
+        /**
+         * Silero VAD as dictation uses it: phrases end at a short pause. Past [MAX_PHRASE_S] a much shorter one is
+         * enough, but speech with no pause at all is never cut, so a phrase can be longer than that.
+         */
         fun newVad(context: Context) = Vad(
             assetManager = context.assets,
             config = VadModelConfig(
@@ -231,7 +242,7 @@ class Dictation(
          * every phrase after one ("Send it to the team" came out "to the team"). Phrases get this much audio before.
          */
         const val PRE_ROLL_SAMPLES = TranscriptionEngine.SAMPLE_RATE * 3 / 10
-        private const val RECENT_SAMPLES = TranscriptionEngine.SAMPLE_RATE * (MAX_PHRASE_S.toInt() + 2)
+        private const val RECENT_SAMPLES = TranscriptionEngine.SAMPLE_RATE // Silero reports a start at most 0.5 s late
     }
 }
 

@@ -68,6 +68,13 @@ adb push speech.wav /data/local/tmp/test-input.wav
 adb shell "run-as dev.hfps.lyrebird sh -c 'cat /data/local/tmp/test-input.wav > files/test-input.wav'"
 ```
 
+The dictation test runs the real VAD, so it needs a device. Use an emulator: Gradle uninstalls the app, and its data,
+when it ends.
+
+```sh
+ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest
+```
+
 ## Gotchas
 
 - **Foreground service type `microphone`.** Android 14+ requires it to record from a service, and the service must

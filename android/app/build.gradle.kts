@@ -14,6 +14,7 @@ android {
         targetSdk = 36
         versionCode = 6
         versionName = "0.6"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
             // Only arm64-v8a's .so files are vendored (real phones); keeps the APK small.
@@ -55,4 +56,6 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.26.1")
 
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("junit:junit:4.13.2")
 }
